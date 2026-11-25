@@ -28,6 +28,11 @@ function normalizeGrade(raw) {
   return Math.round(num * 100) / 100;
 }
 
+function normalizeOfficialGrade(raw) {
+  const grade = normalizeGrade(raw);
+  return grade !== null && grade > 0 ? grade : null;
+}
+
 function fmtGrade(num, decimals = 1) {
   if (num === null || num === undefined || Number.isNaN(num)) return '—';
   return Number(num).toFixed(decimals);
@@ -1427,6 +1432,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return {
       id: course.id ? String(course.id) : uid(),
       name: course.name ? String(course.name) : 'Ramo importado',
+      code: course.code ? String(course.code).trim() : '',
+      section: course.section ? String(course.section).trim() : '',
+      teacher: course.teacher ? String(course.teacher).trim() : '',
+      period: course.period ? String(course.period).trim() : '',
+      officialFinalGrade: normalizeOfficialGrade(course.officialFinalGrade),
+      officialUpdatedAt: course.officialUpdatedAt ? String(course.officialUpdatedAt) : '',
       passMark: Number(course.passMark) || 3.95,
       units,
       acumOpcional: {
@@ -1628,11 +1639,200 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       throw new Error('El respaldo no contiene ramos válidos.');
     }
 
-    return normalizeCourses(rawCourses);
+    const source =
+      parsed && !Array.isArray(parsed) && parsed.source ? String(parsed.source) : '';
+    const period =
+      parsed && !Array.isArray(parsed) && parsed.period ? String(parsed.period) : '';
+
+    return { courses: normalizeCourses(rawCourses), source, period };
+  }
+
+  function normalizeMatchKey(value) {
+    return String(value || '')
+      .replace(/^\(talca\)\s*/i, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function findCourseForSync(courses, syncCourse) {
+    const code = String(syncCourse.code || '').trim().toUpperCase();
+    if (code) {
+      const byCode = courses.find(
+        (course) => String(course.code || '').trim().toUpperCase() === code
+      );
+      if (byCode) return byCode;
+    }
+    const key = normalizeMatchKey(syncCourse.name);
+    return courses.find((course) => normalizeMatchKey(course.name) === key) || null;
+  }
+
+  function mergeSyncEvals(unit, syncUnit) {
+    let added = 0;
+    let updated = 0;
+
+    (syncUnit.evals || []).forEach((syncEval) => {
+      const key = normalizeMatchKey(syncEval.name);
+      const existing = (unit.evals || []).find((item) => normalizeMatchKey(item.name) === key);
+
+      if (!existing) {
+        unit.evals.push({
+          id: uid(),
+          name: syncEval.name,
+          date: syncEval.date || '',
+          weight: Number(syncEval.weight) || 0,
+          grade: syncEval.grade
+        });
+        added++;
+        return;
+      }
+
+      if (syncEval.date) existing.date = syncEval.date;
+      if (Number(syncEval.weight) > 0) existing.weight = Number(syncEval.weight);
+      if (syncEval.grade !== null && syncEval.grade !== undefined) existing.grade = syncEval.grade;
+      updated++;
+    });
+
+    return { added, updated };
+  }
+
+  function mergeSyncUnits(course, syncCourse) {
+    const result = { addedUnits: 0, updatedUnits: 0, addedEvals: 0, updatedEvals: 0 };
+
+    (syncCourse.units || []).forEach((syncUnit) => {
+      const key = normalizeMatchKey(syncUnit.name);
+      const existing = course.units.find((unit) => normalizeMatchKey(unit.name) === key);
+
+      if (!existing) {
+        course.units.push({
+          id: uid(),
+          name: syncUnit.name,
+          weight: Number(syncUnit.weight) || 0,
+          exigible: Boolean(syncUnit.exigible),
+          evals: (syncUnit.evals || []).map((item) => ({
+            id: uid(),
+            name: item.name,
+            date: item.date || '',
+            weight: Number(item.weight) || 0,
+            grade: item.grade
+          }))
+        });
+        result.addedUnits++;
+        return;
+      }
+
+      existing.weight = Number(syncUnit.weight) || existing.weight;
+      existing.exigible = Boolean(syncUnit.exigible);
+
+      const evalResult = mergeSyncEvals(existing, syncUnit);
+      result.addedEvals += evalResult.added;
+      result.updatedEvals += evalResult.updated;
+      result.updatedUnits++;
+    });
+
+    return result;
+  }
+
+  function importUtalmaticoSync(courses, period) {
+    if (!Array.isArray(courses) || courses.length === 0) return false;
+
+    const nextCourses = state.courses.map((course) => ({
+      ...course,
+      units: course.units.map((unit) => ({
+        ...unit,
+        evals: unit.evals.map((item) => ({ ...item }))
+      })),
+      acumOpcional: { ...course.acumOpcional },
+      attendance: { ...course.attendance }
+    }));
+
+    let newCourses = 0;
+    let updatedCourses = 0;
+    let addedUnits = 0;
+    let updatedUnits = 0;
+    let addedEvals = 0;
+    let updatedEvals = 0;
+
+    courses.forEach((syncCourse) => {
+      const existing = findCourseForSync(nextCourses, syncCourse);
+
+      if (!existing) {
+        nextCourses.push(normalizeCourseShape(syncCourse));
+        newCourses++;
+        return;
+      }
+
+      existing.code = syncCourse.code || existing.code;
+      existing.section = syncCourse.section || existing.section;
+      existing.teacher = syncCourse.teacher || existing.teacher;
+      existing.period = syncCourse.period || existing.period;
+
+      if (syncCourse.officialFinalGrade !== null && syncCourse.officialFinalGrade !== undefined) {
+        existing.officialFinalGrade = syncCourse.officialFinalGrade;
+        existing.officialUpdatedAt = syncCourse.officialUpdatedAt || new Date().toISOString();
+      }
+
+      const unitResult = mergeSyncUnits(existing, syncCourse);
+      addedUnits += unitResult.addedUnits;
+      updatedUnits += unitResult.updatedUnits;
+      addedEvals += unitResult.addedEvals;
+      updatedEvals += unitResult.updatedEvals;
+
+      if (syncCourse.acumOpcional && syncCourse.acumOpcional.enabled) {
+        existing.acumOpcional.enabled = true;
+        existing.acumOpcional.weight =
+          Number(syncCourse.acumOpcional.weight) || existing.acumOpcional.weight;
+        if (
+          syncCourse.acumOpcional.grade !== null &&
+          syncCourse.acumOpcional.grade !== undefined
+        ) {
+          existing.acumOpcional.grade = syncCourse.acumOpcional.grade;
+        }
+        existing.acumOpcional.date =
+          syncCourse.acumOpcional.date || existing.acumOpcional.date;
+      }
+
+      if (syncCourse.attendance && syncCourse.attendance.enabled) {
+        existing.attendance.enabled = true;
+        existing.attendance.minPct =
+          Number(syncCourse.attendance.minPct) || existing.attendance.minPct;
+      }
+
+      updatedCourses++;
+    });
+
+    const summary = [
+      `${newCourses} nuevos`,
+      `${updatedCourses} actualizados`,
+      `${addedUnits + updatedUnits} unidades`,
+      `${addedEvals + updatedEvals} evaluaciones`
+    ].join(' · ');
+
+    if (
+      !window.confirm(
+        `Sincronización Utalmático${period ? ` (${period})` : ''}: ${summary}. Se conservarán tus datos manuales. ¿Aplicar?`
+      )
+    ) {
+      return false;
+    }
+
+    writeBackupSnapshot();
+    state = { courses: nextCourses };
+    saveState(true);
+    renderAll();
+    showCloudBanner(`Utalmático sincronizado: ${summary}.`, 'ok', 4000);
+    return true;
   }
 
   async function importBackupText(text) {
-    const courses = parseBackupText(text);
+    const payload = parseBackupText(text);
+    if (payload.source === 'utalmatico') {
+      return importUtalmaticoSync(payload.courses, payload.period);
+    }
+
+    const courses = payload.courses;
     if (
       !window.confirm(
         `Se reemplazarán tus ${state.courses.length} ramos actuales por ${courses.length} ramos del respaldo. ¿Continuar?`
@@ -1890,6 +2090,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return String(rawName || '').replace(/^\(TALCA\)\s*/i, '').trim();
   }
 
+  function formatOfficialDate(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('es-CL');
+  }
+
+  function renderOfficialGradeBadge(course) {
+    if (!course || course.officialFinalGrade === null || course.officialFinalGrade === undefined) {
+      return '';
+    }
+    const date = formatOfficialDate(course.officialUpdatedAt);
+    return `<div class="official-grade-badge">Nota final oficial: <strong>${fmtGrade(
+      course.officialFinalGrade
+    )}</strong>${date ? ` · ${escapeHtml(date)}` : ''}</div>`;
+  }
+
   /* ==========================================================================
      VISTA 1: INICIO (Grilla Circular Minimalista estilo Intranet Utalca)
      ========================================================================== */
@@ -1996,6 +2212,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           ? 'Reprobado'
           : neededText(st.effectiveNeeded);
         const subTxt = `${st.globalGradedWeight}% evaluado · ${statusTxt}`;
+        const officialTxt =
+          course.officialFinalGrade !== null && course.officialFinalGrade !== undefined
+            ? `<span class="circle-official">Oficial: ${fmtGrade(course.officialFinalGrade)}</span>`
+            : '';
         const statColor =
           st.hasFailedExigibleUnit || completedFailed ? 'style="color:var(--danger);"' : '';
 
@@ -2012,6 +2232,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               </div>
               <span class="circle-label">${escapeHtml(formatDisplayCourseName(course.name))}</span>
               <span class="circle-sub-meta">${subTxt}</span>
+              ${officialTxt}
             </button>
             ${
               isDeleteModePromedios
@@ -2264,6 +2485,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       <h2 class="course-detail-title">
         ${escapeHtml(formatDisplayCourseName(course.name))}
       </h2>
+      ${renderOfficialGradeBadge(course)}
 
       <div class="course-kpi-row" data-course-kpis="${course.id}">
         ${renderCourseKpisInner(st)}

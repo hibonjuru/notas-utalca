@@ -579,6 +579,13 @@ body {
   font-weight: 500;
 }
 
+.circle-official {
+  margin-top: 0.08rem;
+  font-size: 0.67rem;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
 /* Cabecera Interna de Sección / Ramo */
 .section-nav-header {
   display: flex;
@@ -613,6 +620,24 @@ body {
   letter-spacing: -0.01em;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+.official-grade-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: -0.45rem 0 0.85rem;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  font-size: 0.72rem;
+}
+
+.official-grade-badge strong {
+  color: var(--red);
+  font-size: 0.84rem;
 }
 
 /* Badges Minimalistas */

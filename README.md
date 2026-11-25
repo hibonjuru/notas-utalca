@@ -153,6 +153,34 @@ datos entre dispositivos usa **Exportar respaldo JSON**.
 La página `recuperar.html` permite revisar y descargar las copias locales de un
 navegador sin iniciar sesión ni modificar nada.
 
+## Sincronizar con Utalmático (iPhone)
+
+El script `utalmatico-sync.user.js` extrae las notas desde la página de Utalmático
+sin API ni credenciales: se ejecuta en Safari con tu sesión abierta.
+
+### Instalación
+
+1. Instala **Userscripts** desde la App Store.
+2. Abre la app → **+** → **Add Remote...** y pega:
+   `https://hibonjuru.github.io/notas-utalca/utalmatico-sync.user.js`
+3. Permite el acceso a `condor2.utalca.cl` y `inet.utalca.cl`.
+
+### Uso
+
+1. Abre Utalmático → **Notas Parciales** (la lista de ramos).
+2. Toca **Sincronizar con Notas Utalca**.
+3. Espera a que lea cada ramo y toca **Copiar JSON**.
+4. Abre Notas Utalca → **Mi Cuenta** → **Pegar respaldo desde portapapeles**.
+5. Confirma la **fusión**: conserva tus datos manuales y actualiza notas y
+   porcentajes. La **nota final oficial** se muestra aparte, sin mezclarse con
+   el cálculo de la app.
+
+Si el portal no permite leer los detalles desde la lista, abre un ramo y usa
+**Copiar este ramo**; repite por ramo.
+
+El script no guarda RUT ni contraseña. Si Utalmático cambia su HTML, el parser
+puede necesitar ajustes.
+
 ## Tema claro y oscuro
 
 La app detecta el modo del dispositivo con `prefers-color-scheme` y además permite
@@ -180,6 +208,7 @@ index.html                 pantalla de login + app
 styles.css                 estilos de login, cuenta y app
 app.js                     motor de cálculo + UI
 theme.js                   detección y selector de tema
+utalmatico-sync.user.js    usuarioscript para sincronizar notas desde Utalmático
 auth_utils.js              normalización de RUT y contraseña
 cloud.js                   adaptador Supabase / demo
 cloud-config.js            URL y anon key públicas
