@@ -1735,6 +1735,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return result;
   }
 
+  // Unidad "fantasma" que el parser de Utalmático crea cuando no hay
+  // evaluaciones legibles. No debe convivir con datos reales.
+  function isPlaceholderUnit(unit) {
+    if (!unit || normalizeMatchKey(unit.name) !== 'evaluaciones del ramo') return false;
+    const evals = unit.evals || [];
+    if (evals.length !== 1) return false;
+    const only = evals[0];
+    return (
+      normalizeMatchKey(only.name) === 'evaluacion 1' &&
+      Number(only.weight) === 100 &&
+      (only.grade === null || only.grade === undefined || only.grade === '') &&
+      !only.date
+    );
+  }
+
   function importUtalmaticoSync(courses, period) {
     if (!Array.isArray(courses) || courses.length === 0) return false;
 
@@ -1777,7 +1792,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         existing.officialUpdatedAt = syncCourse.officialUpdatedAt || new Date().toISOString();
       }
 
-      const unitResult = mergeSyncUnits(existing, syncCourse);
+      // Evita que queden unidades "Evaluaciones del Ramo" de sincronizaciones
+      // anteriores (parciales o fallidas) junto a los datos reales.
+      const syncUnits = syncCourse.units || [];
+      const syncRealUnits = syncUnits.filter((unit) => !isPlaceholderUnit(unit));
+      const existingRealUnits = (existing.units || []).filter(
+        (unit) => !isPlaceholderUnit(unit)
+      );
+
+      let unitsToMerge;
+      if (syncRealUnits.length > 0) {
+        existing.units = existingRealUnits;
+        unitsToMerge = syncRealUnits;
+      } else if (existingRealUnits.length === 0) {
+        unitsToMerge = syncUnits;
+      } else {
+        unitsToMerge = [];
+      }
+
+      const unitResult = mergeSyncUnits(existing, { ...syncCourse, units: unitsToMerge });
       addedUnits += unitResult.addedUnits;
       updatedUnits += unitResult.updatedUnits;
       addedEvals += unitResult.addedEvals;
