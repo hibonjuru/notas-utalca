@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.5
+// @version      0.1.6
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -566,9 +566,19 @@
 
   function describeCourseLinks(table, courses) {
     const rows = Array.from(table.rows || []);
+    let llamarSource = '';
+    try {
+      if (typeof window.llamar === 'function') {
+        llamarSource = redactSensitive(String(window.llamar)).slice(0, 1500);
+      }
+    } catch (error) {
+      llamarSource = '';
+    }
 
     return {
       page: location.href.split('?')[0],
+      detailEndpoint: redactSensitive(getLlamarEndpoint()),
+      llamarSource,
       courses: courses.slice(0, 5).map((course) => {
         const row = rows.find((candidate) =>
           Array.from(candidate.cells || []).some((cell) => cellText(cell) === course.code)
