@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.11
+// @version      0.1.12
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '0.1.11';
+  const SCRIPT_VERSION = '0.1.12';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
@@ -240,6 +240,12 @@
             .replace(/^(evaluaci[oó\uFFFD]?n\s*\d+)\s+(.+)$/i, '$1 · $2')
             .trim();
           if (!cleanName) cleanName = `Evaluación ${(currentUnit?.evals?.length || 0) + 1}`;
+          // En los ramos de tipo general la primera columna es el nombre del
+          // tipo ("Prueba escrita"), sin el prefijo "Evaluación N". Se agrega
+          // para que los nombres sean únicos y no se fusionen entre sí.
+          else if (!/^evaluaci/i.test(cleanName)) {
+            cleanName = `Evaluación ${(currentUnit?.evals?.length || 0) + 1} · ${cleanName}`;
+          }
 
           if (!currentUnit) {
             currentUnit = {
@@ -362,7 +368,11 @@
           (joined.includes('area') ||
             joined.includes('calidad') ||
             joined.includes('fecha') ||
-            joined.includes('nota')))
+            joined.includes('nota'))) ||
+        (joined.includes('tipo') &&
+          joined.includes('calidad') &&
+          joined.includes('porcentaje') &&
+          (joined.includes('fecha') || joined.includes('nota')))
       ) {
         return { row, cells, texts };
       }
@@ -716,10 +726,15 @@
       // tiene una fila con varias columnas cortas (Area, Evaluación, ...).
       if (info.cells.length < 3) return false;
       if (info.cells.some((cell) => cellText(cell).length > 40)) return false;
-      return (
+
+      const isArea =
         columnIndex(info.texts, 'evaluaci') >= 0 &&
-        columnIndex(info.texts, 'porcentaje') >= 0
-      );
+        columnIndex(info.texts, 'porcentaje') >= 0;
+      const isGeneral =
+        columnIndex(info.texts, 'tipo') >= 0 &&
+        columnIndex(info.texts, 'calidad') >= 0 &&
+        columnIndex(info.texts, 'porcentaje') >= 0;
+      return isArea || isGeneral;
     });
 
     // Ante varias tablas candidatas, elegir la que tiene más filas (los datos).
