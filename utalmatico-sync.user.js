@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.4
+// @version      0.1.5
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -30,9 +30,13 @@
   // sesión que venga dentro de un href o de un texto de la tabla.
   function redactSensitive(value) {
     return String(value || '')
-      .replace(/([?&](?:token|p_token|session|sid|jsessionid)=)[^&"'\s<>]+/gi, '$1[redactado]')
-      .replace(/\b(?:token|session|sid|jsessionid)\b\s*[:=]\s*[^&\s"']+/gi, (match) =>
-        match.replace(/[:=].*$/, '=[redactado]')
+      .replace(
+        /([?&](?:token|p_token|session|sesion|sid|jsessionid|mRutE|mRut|ip)=)[^&"'\s<>]+/gi,
+        '$1[redactado]'
+      )
+      .replace(
+        /\b(?:token|session|sesion|sid|jsessionid|mRutE|mRut|ip)\b\s*[:=]\s*[^&\s"']+/gi,
+        (match) => match.replace(/[:=].*$/, '=[redactado]')
       );
   }
 
@@ -92,6 +96,15 @@
     }
     const onclick = element.getAttribute('onclick');
     return onclick ? extractUrlFromText(onclick) : '';
+  }
+
+  // Utalmático usa href="javascript:llamar('mRutE=...&mCur=...')".
+  // El argumento no es una URL, pero sí son los parámetros del detalle.
+  function javascriptCallArgument(value) {
+    const match = String(value || '').match(
+      /^javascript:\s*[A-Za-z_$][\w$]*\s*\(\s*['"]([^'"]+)['"]\s*\)/i
+    );
+    return match ? match[1] : '';
   }
 
   function matchKey(value) {
@@ -431,6 +444,77 @@
     return Array.from(new Set(urls));
   }
 
+  // La página define llamar(...), que arma la URL del detalle. Intentamos leer
+  // el prefijo de esa URL desde la función o desde el HTML, sin ejecutarla.
+  function getLlamarEndpoint() {
+    let source = '';
+    try {
+      if (typeof window.llamar === 'function') source = String(window.llamar);
+    } catch (error) {
+      source = '';
+    }
+
+    if (!source || source.length < 20) {
+      source = Array.from(document.scripts || [])
+        .map((script) => script.textContent || '')
+        .join('\n');
+    }
+
+    const quoted = source.match(/["']([^"']+)["']/g) || [];
+    for (const raw of quoted) {
+      const value = raw.slice(1, -1);
+      if (/matico2_log|\/pls\/sgc\/|\?/.test(value)) return value;
+    }
+
+    return '';
+  }
+
+  function joinEndpoint(endpoint, params) {
+    if (!endpoint || !params) return '';
+    const separator =
+      endpoint.endsWith('?') || endpoint.endsWith('&')
+        ? ''
+        : endpoint.includes('?')
+          ? '&'
+          : '?';
+    return endpoint + separator + params;
+  }
+
+  function detailUrlCandidatesForCourse(course) {
+    const params = course.linkParams || '';
+    const urls = [];
+
+    if (params) {
+      const endpoint = getLlamarEndpoint();
+      if (endpoint) urls.push(joinEndpoint(endpoint, params));
+
+      const path = location.pathname;
+      const slash = path.lastIndexOf('/');
+      const dot = path.lastIndexOf('.');
+      const base = dot > slash ? path.slice(0, dot) : path;
+      ['detalle', 'detalle_parcial', 'parcial', 'notas', 'muestra'].forEach((procedure) => {
+        urls.push(joinEndpoint(base + '.' + procedure, params));
+      });
+      urls.push(joinEndpoint(path, params));
+    }
+
+    detailUrlCandidates(course.code).forEach((url) => urls.push(url));
+
+    return Array.from(
+      new Set(
+        urls
+          .map((url) => {
+            try {
+              return new URL(url, location.href).href;
+            } catch (error) {
+              return '';
+            }
+          })
+          .filter(Boolean)
+      )
+    );
+  }
+
   function detailLooksLikeCourse(doc, course) {
     const text = matchKey(doc.body ? doc.body.textContent : '');
     const code = matchKey(course.code);
@@ -446,20 +530,35 @@
   async function probeDetailUrl(course) {
     if (!course || !course.code) return null;
 
-    for (const url of detailUrlCandidates(course.code)) {
+    const params = course.linkParams || '';
+    let lastDoc = null;
+    let lastUrl = '';
+
+    for (const url of detailUrlCandidatesForCourse(course)) {
       try {
         const response = await fetch(url, { credentials: 'include', redirect: 'follow' });
         if (!response.ok) continue;
         const html = await response.text();
         const doc = new DOMParser().parseFromString(html, 'text/html');
         if (!detailLooksLikeCourse(doc, course)) continue;
+        lastDoc = doc;
+        lastUrl = url;
         const detail = parseDetailDocument(doc, course);
         if (detail && detail.units && detail.units.length) {
-          return { url, detail };
+          const index = params ? url.indexOf(params) : -1;
+          return {
+            url,
+            detail,
+            endpoint: index >= 0 ? url.slice(0, index) : ''
+          };
         }
       } catch (error) {
         // Se prueba el siguiente candidato.
       }
+    }
+
+    if (lastDoc) {
+      return { url: lastUrl, detail: null, doc: lastDoc, endpoint: '' };
     }
 
     return null;
@@ -600,7 +699,14 @@
         )
       ];
       let link = '';
+      let linkParams = '';
       for (const candidate of candidates) {
+        if (!linkParams && candidate.getAttribute) {
+          const rawHref = candidate.getAttribute('href');
+          if (rawHref && /^javascript:/i.test(rawHref)) {
+            linkParams = javascriptCallArgument(rawHref);
+          }
+        }
         link = linkFromElement(candidate);
         if (link) break;
       }
@@ -624,7 +730,8 @@
         duration: readCell(idx.duration),
         finalGrade:
           Number.isFinite(finalValue) && finalValue > 0 ? finalValue : null,
-        link
+        link,
+        linkParams
       });
     });
 
@@ -824,6 +931,7 @@
     }
 
     const missingLinks = courses.filter((course) => !course.link && course.code);
+    let detailEndpoint = '';
     let detailUrlTemplate = '';
     const probedDetails = new Map();
 
@@ -836,12 +944,25 @@
       );
       const probe = await probeDetailUrl(probeCourse);
 
-      if (probe) {
-        detailUrlTemplate = probe.url.replace(
-          encodeURIComponent(probeCourse.code),
-          '{code}'
-        );
+      if (probe && probe.detail) {
+        if (probe.endpoint) {
+          detailEndpoint = probe.endpoint;
+        } else {
+          detailUrlTemplate = probe.url.replace(
+            encodeURIComponent(probeCourse.code),
+            '{code}'
+          );
+        }
         probedDetails.set(probeCourse.code, probe.detail);
+      } else if (probe && probe.doc) {
+        const diagnostic = describeTables(probe.doc);
+        diagnostic.detailUrl = redactSensitive(probe.url);
+        showPanel(
+          'Detalle encontrado, pero sin tabla',
+          'Abrí el detalle del ramo, pero no encontré la tabla con Área/Evaluación/Porcentaje. Copia este diagnóstico y mándamelo; no incluye tu token.',
+          diagnostic
+        );
+        return;
       } else if (missingLinks.length === courses.length) {
         showPanel(
           'Ramos detectados, pero sin enlace',
@@ -862,7 +983,9 @@
       showPanel('Sincronizando…', title, null);
 
       let link = item.link;
-      if (!link && detailUrlTemplate && item.code) {
+      if (!link && detailEndpoint && item.linkParams) {
+        link = detailEndpoint + item.linkParams;
+      } else if (!link && detailUrlTemplate && item.code) {
         link = detailUrlTemplate.replace('{code}', encodeURIComponent(item.code));
       }
 
