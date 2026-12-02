@@ -870,6 +870,65 @@ body {
   margin-top: 0.18rem;
 }
 
+/* Modo lectura del detalle de un ramo */
+.eval-row-ro {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.eval-name-ro {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.34;
+  font-weight: 500;
+  color: var(--text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.eval-meta-ro {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.pct-ro {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  min-width: 2.6rem;
+  text-align: right;
+}
+
+.grade-ro {
+  font-size: 0.95rem;
+  font-weight: 700;
+  min-width: 2.4rem;
+  text-align: right;
+}
+
+.grade-ro.grade-pass {
+  color: var(--ok);
+}
+
+.grade-ro.grade-fail {
+  color: var(--danger);
+}
+
+.unit-title-ro {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.unit-weight-ro {
+  font-size: 0.78rem;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
 .input-group-compact {
   display: flex;
   align-items: center;

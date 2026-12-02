@@ -1178,6 +1178,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let pendingImportCourse = null;
   let isDeleteModePromedios = false;
   let isDeleteModeAsistencias = false;
+  let courseEditMode = false;
 
   let subdivideTarget = {
     courseId: null,
@@ -1992,6 +1993,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     selectedCourseId = courseId;
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
+    courseEditMode = false;
     renderAll();
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
@@ -2328,6 +2330,76 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   /* ==========================================================================
      VISTA 3A: DETALLE DE NOTAS Y PORCENTAJES DE UN RAMO
      ========================================================================== */
+  function renderCourseGradesReadOnly(course, st) {
+    const passMark = st.passMark;
+    const isMultiUnit = course.units.length > 1;
+
+    const unitsHtml = course.units
+      .map((unit, uIdx) => {
+        const uSt = st.unitStats[uIdx];
+        const evalRowsHtml = (unit.evals || [])
+          .map((ev, eIdx) => {
+            const ec = uSt.evalComputed[eIdx];
+            const g = ec.isSubdivided ? ec.subAvg : ec.grade;
+            const gradeCls = g === null ? '' : g >= passMark ? 'grade-pass' : 'grade-fail';
+            const subNote = ec.isSubdivided
+              ? `<span class="badge badge-neutral" style="font-size:0.66rem;padding:0.05rem 0.3rem;">${ec.subCount} sub-notas</span>`
+              : '';
+            return `
+              <div class="eval-row eval-row-ro">
+                <div class="eval-info">
+                  <div class="eval-name-ro">${escapeHtml(ev.name)}</div>
+                  <div class="eval-meta-ro">${ev.date ? escapeHtml(ev.date) : ''}</div>
+                </div>
+                ${subNote}
+                <span class="pct-ro">${ev.weight}%</span>
+                <span class="grade-ro ${gradeCls}">${g !== null ? fmtGrade(g) : '—'}</span>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="unit-block">
+            <div class="unit-header">
+              <div class="unit-title-ro">${escapeHtml(unit.name)}</div>
+              ${isMultiUnit ? `<span class="unit-weight-ro">Peso: ${unit.weight}%</span>` : ''}
+            </div>
+            <div class="eval-list">${evalRowsHtml}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const acumHtml = course.acumOpcional?.enabled
+      ? `<div class="acum-box" data-acum-box="${course.id}">${renderAcumBoxInner(course, st)}</div>`
+      : '';
+
+    return `
+      <div class="section-nav-header">
+        <button type="button" class="btn btn-sm" data-action="back-to-promedios">← Volver a Ramos</button>
+        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          ${
+            course.attendance?.enabled
+              ? `<button type="button" class="btn btn-sm" data-action="open-course-attendance" data-course-id="${course.id}">Asistencia</button>`
+              : ''
+          }
+          <button type="button" class="btn btn-sm btn-red" data-action="toggle-course-edit" data-course-id="${course.id}">Editar</button>
+        </div>
+      </div>
+
+      <h2 class="course-detail-title">${escapeHtml(formatDisplayCourseName(course.name))}</h2>
+      ${renderOfficialGradeBadge(course)}
+
+      <div class="course-kpi-row" data-course-kpis="${course.id}">
+        ${renderCourseKpisInner(st)}
+      </div>
+
+      ${unitsHtml}
+      ${acumHtml}
+    `;
+  }
+
   function renderCourseGradesDetail(courseId) {
     const course = state.courses.find((c) => c.id === courseId);
     if (!course) {
@@ -2338,6 +2410,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const st = computeCourseStats(course);
     const isMultiUnit = course.units.length > 1;
     const passMark = st.passMark;
+
+    if (!courseEditMode) {
+      return renderCourseGradesReadOnly(course, st);
+    }
 
     const unitsHtml = course.units
       .map((unit, uIdx) => {
@@ -2508,6 +2584,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 >Asistencia</button>`
               : ''
           }
+          <button
+            type="button"
+            class="btn btn-sm btn-red"
+            data-action="toggle-course-edit"
+            data-course-id="${course.id}"
+          >Listo</button>
           <button
             type="button"
             class="btn btn-sm btn-ghost"
@@ -3868,6 +3950,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
         case 'back-to-promedios':
           navigateTo('promedios', null);
+          break;
+
+        case 'toggle-course-edit':
+          courseEditMode = !courseEditMode;
+          renderAll();
           break;
 
         case 'back-to-asistencias':
