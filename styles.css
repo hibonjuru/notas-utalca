@@ -1051,7 +1051,10 @@ body {
   background: transparent;
   color: var(--text-soft);
   text-align: center;
-  font: 700 0.95rem/1.2 inherit;
+  font-family: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.2;
   padding: 0.1rem 0;
   outline: none;
 }
@@ -1103,7 +1106,7 @@ body {
 
 .ro-subrow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3.4rem 3.4rem;
+  grid-template-columns: minmax(0, 1fr) 3.4rem 3.4rem 3.4rem;
   gap: 0.45rem;
   align-items: center;
   padding: 0.3rem 0 0.3rem 0.55rem;
@@ -1146,6 +1149,44 @@ body {
   color: var(--danger);
   background: var(--danger-soft);
   border-color: var(--danger-border);
+}
+
+.ro-subsim-input {
+  width: 100%;
+  min-height: 1.7rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  text-align: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 0;
+  outline: none;
+}
+
+.ro-subsim-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ro-subsim-input.has-value {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ro-prov-actions-sm {
+  gap: 0.2rem;
+  justify-content: flex-end;
+}
+
+.ro-tick-sm,
+.ro-x-sm {
+  width: 24px;
+  height: 24px;
+  font-size: 0.72rem;
 }
 
 .input-group-compact {
