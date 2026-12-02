@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.3
+// @version      0.1.4
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -65,6 +65,33 @@
 
     const image = cell.querySelector('img[alt]');
     return normalizeText(image ? image.getAttribute('alt') : '');
+  }
+
+  // Extrae una URL de un onclick o de un href javascript:. No devuelve el
+  // código suelto de una llamada tipo ver('3441C326'), porque eso no es una URL.
+  function extractUrlFromText(value) {
+    const text = String(value || '');
+    const quoted = text.match(/['"]([^'"]*(?:\/|\?)[^'"]*)['"]/);
+    if (quoted) return quoted[1];
+    const bare = text.match(/(?:https?:\/\/|\/)[^\s'"<>;]+/i);
+    return bare ? bare[0] : '';
+  }
+
+  function linkFromElement(element) {
+    if (!element || typeof element.getAttribute !== 'function') return '';
+    const attrs = ['href', 'data-href', 'data-url', 'data-link', 'formaction'];
+    for (const name of attrs) {
+      const raw = element.getAttribute(name);
+      if (!raw) continue;
+      if (/^javascript:/i.test(raw) || raw === '#' || raw.startsWith('#')) {
+        const inside = extractUrlFromText(raw);
+        if (inside) return inside;
+        continue;
+      }
+      return raw;
+    }
+    const onclick = element.getAttribute('onclick');
+    return onclick ? extractUrlFromText(onclick) : '';
   }
 
   function matchKey(value) {
@@ -387,6 +414,128 @@
     };
   }
 
+  // Si la lista no trae enlaces utilizables, se prueban las rutas típicas de
+  // detalle de Utalmático. La primera que devuelva una tabla de evaluaciones
+  // se usa como plantilla para los demás ramos.
+  function detailUrlCandidates(code) {
+    const base = location.href.split('?')[0];
+    const dir = base.slice(0, base.lastIndexOf('/') + 1);
+    const encoded = encodeURIComponent(code);
+    const urls = [
+      dir + 'matico_detalle?cod=' + encoded,
+      dir + 'matico_detalle?p_cod=' + encoded,
+      dir + 'matico_detalle?codigo=' + encoded,
+      dir + 'matico_detalle?p_codigo=' + encoded,
+      dir + 'matico_entrada?cod=' + encoded
+    ];
+    return Array.from(new Set(urls));
+  }
+
+  function detailLooksLikeCourse(doc, course) {
+    const text = matchKey(doc.body ? doc.body.textContent : '');
+    const code = matchKey(course.code);
+    if (code && text.includes(code)) return true;
+
+    const words = matchKey(course.name)
+      .split(' ')
+      .filter((word) => word.length > 3)
+      .slice(0, 3);
+    return words.length > 0 && words.every((word) => text.includes(word));
+  }
+
+  async function probeDetailUrl(course) {
+    if (!course || !course.code) return null;
+
+    for (const url of detailUrlCandidates(course.code)) {
+      try {
+        const response = await fetch(url, { credentials: 'include', redirect: 'follow' });
+        if (!response.ok) continue;
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        if (!detailLooksLikeCourse(doc, course)) continue;
+        const detail = parseDetailDocument(doc, course);
+        if (detail && detail.units && detail.units.length) {
+          return { url, detail };
+        }
+      } catch (error) {
+        // Se prueba el siguiente candidato.
+      }
+    }
+
+    return null;
+  }
+
+  function describeCourseLinks(table, courses) {
+    const rows = Array.from(table.rows || []);
+
+    return {
+      page: location.href.split('?')[0],
+      courses: courses.slice(0, 5).map((course) => {
+        const row = rows.find((candidate) =>
+          Array.from(candidate.cells || []).some((cell) => cellText(cell) === course.code)
+        );
+
+        if (!row) {
+          return { code: course.code, name: course.name, row: null };
+        }
+
+        const form = row.closest('form');
+        const fields = form
+          ? Array.from(form.querySelectorAll('input, select, textarea'))
+              .slice(0, 25)
+              .map((field) => {
+                const name = field.getAttribute('name') || '';
+                const sensitive = /token|session|csrf|clave|password|pass/i.test(name);
+                return {
+                  name,
+                  type: field.getAttribute('type') || field.tagName.toLowerCase(),
+                  value: sensitive
+                    ? '[redactado]'
+                    : redactSensitive(field.value || '').slice(0, 80)
+                };
+              })
+          : [];
+
+        return {
+          code: course.code,
+          name: course.name,
+          cells: Array.from(row.cells || []).map((cell) =>
+            redactSensitive(cellText(cell)).slice(0, 120)
+          ),
+          controls: Array.from(
+            row.querySelectorAll(
+              'a, button, input, [onclick], [data-href], [data-url], [data-link], [formaction]'
+            )
+          )
+            .slice(0, 12)
+            .map((element) => ({
+              tag: element.tagName,
+              text: redactSensitive(
+                element.value || element.textContent || element.getAttribute('value') || ''
+              ).slice(0, 80),
+              href: redactSensitive(element.getAttribute('href') || ''),
+              onclick: redactSensitive(element.getAttribute('onclick') || '').slice(0, 300),
+              data: redactSensitive(
+                element.getAttribute('data-href') ||
+                  element.getAttribute('data-url') ||
+                  element.getAttribute('data-link') ||
+                  ''
+              ),
+              formAction: redactSensitive(element.getAttribute('formaction') || '')
+            })),
+          form: form
+            ? {
+                action: redactSensitive(form.getAttribute('action') || ''),
+                method: form.getAttribute('method') || 'get',
+                fields
+              }
+            : null,
+          html: redactSensitive(String(row.outerHTML || '')).slice(0, 1500)
+        };
+      })
+    };
+  }
+
   function findDetailTable(root) {
     return Array.from(root.querySelectorAll('table')).find((table) => {
       const info = headerInfo(table);
@@ -441,9 +590,20 @@
       if (!code || !name || /cod/i.test(code)) return;
 
       const linkCell = cells[idx.name >= 0 ? idx.name : 1] || row;
-      const linkEl = linkCell.querySelector('a[href]') || row.querySelector('a[href]');
-      let link = linkEl ? linkEl.getAttribute('href') : '';
-      if (link && (/^javascript:/i.test(link) || link === '#' || link.startsWith('#'))) link = '';
+      const candidates = [
+        linkCell,
+        row,
+        ...Array.from(
+          row.querySelectorAll(
+            'a, button, input[type="button"], [onclick], [data-href], [data-url], [data-link], [formaction]'
+          )
+        )
+      ];
+      let link = '';
+      for (const candidate of candidates) {
+        link = linkFromElement(candidate);
+        if (link) break;
+      }
       if (link) {
         try {
           link = new URL(link, location.href).href;
@@ -663,6 +823,35 @@
       return;
     }
 
+    const missingLinks = courses.filter((course) => !course.link && course.code);
+    let detailUrlTemplate = '';
+    const probedDetails = new Map();
+
+    if (missingLinks.length) {
+      const probeCourse = missingLinks[0];
+      showPanel(
+        'Buscando enlaces…',
+        'La lista no trae el enlace del detalle. Probando la ruta de Utalmático.',
+        null
+      );
+      const probe = await probeDetailUrl(probeCourse);
+
+      if (probe) {
+        detailUrlTemplate = probe.url.replace(
+          encodeURIComponent(probeCourse.code),
+          '{code}'
+        );
+        probedDetails.set(probeCourse.code, probe.detail);
+      } else if (missingLinks.length === courses.length) {
+        showPanel(
+          'Ramos detectados, pero sin enlace',
+          'La lista se leyó completa, pero no encontré cómo abrir el detalle. Copia este diagnóstico y mándamelo; no incluye tu token.',
+          describeCourseLinks(table, courses)
+        );
+        return;
+      }
+    }
+
     showPanel('Sincronizando…', `0 de ${courses.length} ramos`, null);
     const result = [];
     const errors = [];
@@ -672,13 +861,24 @@
       const title = `Leyendo ${index + 1} de ${courses.length}: ${item.name}`;
       showPanel('Sincronizando…', title, null);
 
-      if (!item.link) {
+      let link = item.link;
+      if (!link && detailUrlTemplate && item.code) {
+        link = detailUrlTemplate.replace('{code}', encodeURIComponent(item.code));
+      }
+
+      if (!link) {
         errors.push(`${item.name}: sin enlace al detalle`);
         continue;
       }
 
+      if (probedDetails.has(item.code)) {
+        result.push(probedDetails.get(item.code));
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        continue;
+      }
+
       try {
-        const response = await fetch(item.link, {
+        const response = await fetch(link, {
           credentials: 'include',
           redirect: 'follow'
         });
