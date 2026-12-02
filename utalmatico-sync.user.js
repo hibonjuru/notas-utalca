@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.1
+// @version      0.1.2
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -24,6 +24,37 @@
 
   function normalizeText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // Algunas tablas de Oracle muestran el dato dentro de un <input> o <select>
+  // y dejan la celda sin texto visible. Esto también cubre enlaces con title
+  // e imágenes con alt.
+  function cellControlText(cell) {
+    const control =
+      cell.querySelector(
+        'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea'
+      ) || cell.querySelector('input[type="hidden"]');
+    if (!control) return '';
+    if (control.tagName === 'SELECT') {
+      const option = control.options && control.options[control.selectedIndex];
+      return normalizeText(option ? option.text : control.value);
+    }
+    return normalizeText(control.value || '');
+  }
+
+  function cellText(cell) {
+    if (!cell) return '';
+    const text = normalizeText(cell.innerText || cell.textContent);
+    if (text) return text;
+
+    const control = cellControlText(cell);
+    if (control) return control;
+
+    const titled = cell.querySelector('[title]');
+    if (titled) return normalizeText(titled.getAttribute('title'));
+
+    const image = cell.querySelector('img[alt]');
+    return normalizeText(image ? image.getAttribute('alt') : '');
   }
 
   function matchKey(value) {
@@ -270,7 +301,7 @@
     const rows = Array.from(table.rows || []);
     for (const row of rows) {
       const cells = Array.from(row.cells || []);
-      const texts = cells.map((cell) => matchKey(cell.innerText || cell.textContent));
+      const texts = cells.map((cell) => matchKey(cellText(cell)));
       const joined = texts.join(' ');
       if (
         (joined.includes('cod') && joined.includes('curso') && joined.includes('nota final')) ||
@@ -286,8 +317,8 @@
     return texts.findIndex((text) => needles.every((needle) => text.includes(needle)));
   }
 
-  function findCourseListTable(root) {
-    return Array.from(root.querySelectorAll('table')).find((table) => {
+  function findCourseListTables(root) {
+    return Array.from(root.querySelectorAll('table')).filter((table) => {
       const info = headerInfo(table);
       return (
         info &&
@@ -295,6 +326,53 @@
         columnIndex(info.texts, 'nota', 'final') >= 0
       );
     });
+  }
+
+  function findCourseListTable(root) {
+    const tables = findCourseListTables(root);
+    let best = null;
+    let bestCount = -1;
+
+    tables.forEach((table) => {
+      let count = 0;
+      try {
+        count = parseCourseList(table).length;
+      } catch (error) {
+        count = 0;
+      }
+      if (count > bestCount) {
+        best = table;
+        bestCount = count;
+      }
+    });
+
+    return best;
+  }
+
+  // Diagnóstico para cuando la tabla existe pero sus filas no se pueden leer.
+  // No incluye la URL con token: solo el path.
+  function describeTables(root) {
+    const tables = Array.from(root.querySelectorAll('table'));
+    return {
+      page: location.href.split('?')[0],
+      totalTables: tables.length,
+      tables: tables
+        .map((table, index) => {
+          const rows = Array.from(table.rows || []);
+          const info = headerInfo(table);
+          return {
+            index,
+            rows: rows.length,
+            header: info ? info.cells.map((cell) => cellText(cell)) : null,
+            sample: rows.slice(0, 3).map((row) =>
+              Array.from(row.cells || []).map((cell) => cellText(cell).slice(0, 100))
+            ),
+            html: rows[1] ? String(rows[1].outerHTML || '').slice(0, 600) : ''
+          };
+        })
+        .filter((entry) => entry.rows > 1 || entry.header)
+        .slice(0, 20)
+    };
   }
 
   function findDetailTable(root) {
@@ -315,7 +393,7 @@
     return Array.from(table.rows || [])
       .map((row) =>
         Array.from(row.cells || [])
-          .map((cell) => normalizeText(cell.innerText || cell.textContent))
+          .map((cell) => cellText(cell))
           .join('\t')
       )
       .join('\n');
@@ -343,11 +421,11 @@
       const cells = Array.from(row.cells || []);
       if (!cells.length) return;
 
-      const cellText = (index) =>
-        index >= 0 && cells[index] ? normalizeText(cells[index].innerText || cells[index].textContent) : '';
+      const readCell = (index) =>
+        index >= 0 && cells[index] ? cellText(cells[index]) : '';
 
-      const code = cellText(idx.code) || normalizeText(cells[0]?.innerText || '');
-      const name = cellText(idx.name) || normalizeText(cells[1]?.innerText || '');
+      const code = readCell(idx.code) || cellText(cells[0]);
+      const name = readCell(idx.name) || cellText(cells[1]);
       if (!code || !name || /cod/i.test(code)) return;
 
       const linkCell = cells[idx.name >= 0 ? idx.name : 1] || row;
@@ -362,16 +440,16 @@
         }
       }
 
-      const finalText = cellText(idx.final);
+      const finalText = readCell(idx.final);
       const finalValue = finalText ? Number(finalText.replace(',', '.')) : null;
 
       courses.push({
         code,
         name,
-        section: cellText(idx.section),
-        teacher: cellText(idx.teacher),
-        active: cellText(idx.active),
-        duration: cellText(idx.duration),
+        section: readCell(idx.section),
+        teacher: readCell(idx.teacher),
+        active: readCell(idx.active),
+        duration: readCell(idx.duration),
         finalGrade:
           Number.isFinite(finalValue) && finalValue > 0 ? finalValue : null,
         link
@@ -565,7 +643,11 @@
   async function syncAll(table) {
     const courses = parseCourseList(table);
     if (!courses.length) {
-      toast('No se encontraron ramos en la tabla.');
+      showPanel(
+        'No se encontraron ramos',
+        'La tabla se detectó, pero no se pudieron leer sus filas. Copia este diagnóstico y mándamelo; no incluye tu token.',
+        describeTables(document)
+      );
       return;
     }
 
@@ -668,6 +750,7 @@
     parseCourseList,
     parseDetailDocument,
     buildPayload,
+    findCourseListTable,
     UtalcaParser
   };
 
