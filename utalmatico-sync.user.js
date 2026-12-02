@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.2
+// @version      0.1.3
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -24,6 +24,16 @@
 
   function normalizeText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // El diagnóstico se copia y se comparte; nunca debe arrastrar un token de
+  // sesión que venga dentro de un href o de un texto de la tabla.
+  function redactSensitive(value) {
+    return String(value || '')
+      .replace(/([?&](?:token|p_token|session|sid|jsessionid)=)[^&"'\s<>]+/gi, '$1[redactado]')
+      .replace(/\b(?:token|session|sid|jsessionid)\b\s*[:=]\s*[^&\s"']+/gi, (match) =>
+        match.replace(/[:=].*$/, '=[redactado]')
+      );
   }
 
   // Algunas tablas de Oracle muestran el dato dentro de un <input> o <select>
@@ -363,11 +373,13 @@
           return {
             index,
             rows: rows.length,
-            header: info ? info.cells.map((cell) => cellText(cell)) : null,
+            header: info ? info.cells.map((cell) => redactSensitive(cellText(cell))) : null,
             sample: rows.slice(0, 3).map((row) =>
-              Array.from(row.cells || []).map((cell) => cellText(cell).slice(0, 100))
+              Array.from(row.cells || []).map((cell) =>
+                redactSensitive(cellText(cell)).slice(0, 100)
+              )
             ),
-            html: rows[1] ? String(rows[1].outerHTML || '').slice(0, 600) : ''
+            html: rows[1] ? redactSensitive(String(rows[1].outerHTML || '')).slice(0, 600) : ''
           };
         })
         .filter((entry) => entry.rows > 1 || entry.header)
