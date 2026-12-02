@@ -1759,8 +1759,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const existing = findCourseForSync(nextCourses, syncCourse);
 
       if (!existing) {
-        nextCourses.push(normalizeCourseShape(syncCourse));
+        const created = normalizeCourseShape(syncCourse);
+        nextCourses.push(created);
         newCourses++;
+        addedUnits += created.units.length;
+        addedEvals += created.units.reduce((total, unit) => total + unit.evals.length, 0);
         return;
       }
 
