@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.6
+// @version      0.1.7
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -207,7 +207,7 @@
         }
 
         const hasObligatoria = /obligator[ií1l]a/i.test(line);
-        const startsWithEval = /^evaluaci[oó]n\s*\d/i.test(line);
+        const startsWithEval = /^evaluaci[oó\uFFFD]?n\s*\d/i.test(line);
         const { dateStr, beforeDate, cleanTail } = this.stripAndExtractDate(line);
         const hasExplicitPct = /\b\d{1,3}\s*%/.test(line);
 
@@ -236,7 +236,7 @@
           if (weight === null || weight <= 0 || weight > 100) continue;
 
           let cleanName = namePart
-            .replace(/^(evaluaci[oó]n\s*\d+)\s+(.+)$/i, '$1 · $2')
+            .replace(/^(evaluaci[oó\uFFFD]?n\s*\d+)\s+(.+)$/i, '$1 · $2')
             .trim();
           if (!cleanName) cleanName = `Evaluación ${(currentUnit?.evals?.length || 0) + 1}`;
 
@@ -355,7 +355,7 @@
       const joined = texts.join(' ');
       if (
         (joined.includes('cod') && joined.includes('curso') && joined.includes('nota final')) ||
-        (joined.includes('area') && joined.includes('evaluacion') && joined.includes('porcentaje'))
+        (joined.includes('area') && joined.includes('evaluaci') && joined.includes('porcentaje'))
       ) {
         return { row, cells, texts };
       }
@@ -527,6 +527,47 @@
     return words.length > 0 && words.every((word) => text.includes(word));
   }
 
+  // Las páginas viejas de Oracle suelen venir en ISO-8859-1 sin charset en el
+  // header. response.text() las interpreta como UTF-8 y convierte "ó" en "�".
+  // Aquí detectamos el charset del header o del <meta> y decodificamos bien.
+  async function readHtmlResponse(response) {
+    let buffer;
+    try {
+      buffer = await response.arrayBuffer();
+    } catch (error) {
+      return response.text();
+    }
+
+    let charset = '';
+    const contentType = response.headers.get('content-type') || '';
+    const headerMatch = contentType.match(/charset\s*=\s*([^;]+)/i);
+    if (headerMatch) charset = headerMatch[1].trim().replace(/["']/g, '');
+
+    if (!charset) {
+      const head = new TextDecoder('latin1').decode(buffer.slice(0, 4096));
+      const metaMatch = head.match(/<meta[^>]+charset\s*=\s*["']?([^"'\s/>]+)/i);
+      if (metaMatch) charset = metaMatch[1];
+    }
+
+    if (!charset) charset = 'utf-8';
+
+    let text;
+    try {
+      text = new TextDecoder(charset).decode(buffer);
+    } catch (error) {
+      text = new TextDecoder('utf-8').decode(buffer);
+    }
+
+    // Si el header decía UTF-8 pero el contenido real es Latin-1, aparecen
+    // caracteres de reemplazo. Reintentamos con windows-1252.
+    if (text.includes('\uFFFD')) {
+      const latin = new TextDecoder('windows-1252').decode(buffer);
+      if (!latin.includes('\uFFFD')) return latin;
+    }
+
+    return text;
+  }
+
   async function probeDetailUrl(course) {
     if (!course || !course.code) return null;
 
@@ -538,7 +579,7 @@
       try {
         const response = await fetch(url, { credentials: 'include', redirect: 'follow' });
         if (!response.ok) continue;
-        const html = await response.text();
+        const html = await readHtmlResponse(response);
         const doc = new DOMParser().parseFromString(html, 'text/html');
         if (!detailLooksLikeCourse(doc, course)) continue;
         lastDoc = doc;
@@ -651,7 +692,7 @@
       return (
         info &&
         columnIndex(info.texts, 'area') >= 0 &&
-        columnIndex(info.texts, 'evaluacion') >= 0 &&
+        columnIndex(info.texts, 'evaluaci') >= 0 &&
         columnIndex(info.texts, 'porcentaje') >= 0
       );
     });
@@ -1016,7 +1057,7 @@
           redirect: 'follow'
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const html = await response.text();
+        const html = await readHtmlResponse(response);
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const detail = parseDetailDocument(doc, item);
         if (!detail) throw new Error('no se encontró la tabla de evaluaciones');
