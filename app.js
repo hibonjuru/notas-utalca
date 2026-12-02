@@ -1179,6 +1179,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let isDeleteModePromedios = false;
   let isDeleteModeAsistencias = false;
   let courseEditMode = false;
+  let historyInitialized = false;
+  let historyIndex = 0;
+  let suppressViewAnimation = false;
 
   let subdivideTarget = {
     courseId: null,
@@ -1988,14 +1991,82 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return `Necesitas ${fmtGrade(needed, 1)}`;
   }
 
+  function historyStateFor(section, courseId, index, from = null) {
+    return {
+      notasUtalca: true,
+      section,
+      courseId: courseId || null,
+      index,
+      from
+    };
+  }
+
+  function applyHistoryState(state) {
+    currentSection = state.section || 'home';
+    selectedCourseId = state.courseId || null;
+    isDeleteModePromedios = false;
+    isDeleteModeAsistencias = false;
+    courseEditMode = false;
+    historyIndex = Number(state.index) || 0;
+    suppressViewAnimation = true;
+    renderAll();
+    suppressViewAnimation = false;
+  }
+
+  function initHistory() {
+    if (historyInitialized) return;
+    historyInitialized = true;
+    historyIndex = 0;
+    history.replaceState(
+      historyStateFor(currentSection, selectedCourseId, 0),
+      '',
+      location.href
+    );
+    window.addEventListener('popstate', (event) => {
+      const state = event.state;
+      if (!state || !state.notasUtalca) return;
+      applyHistoryState(state);
+    });
+  }
+
   function navigateTo(section, courseId = null) {
+    const normalizedCourseId = courseId || null;
+    const changed = currentSection !== section || selectedCourseId !== normalizedCourseId;
+    const previous = { section: currentSection, courseId: selectedCourseId };
     currentSection = section;
-    selectedCourseId = courseId;
+    selectedCourseId = normalizedCourseId;
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
     courseEditMode = false;
     renderAll();
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
+    if (historyInitialized && changed) {
+      const parentIndex = Number(history.state && history.state.index);
+      historyIndex = (Number.isFinite(parentIndex) ? parentIndex : 0) + 1;
+      history.pushState(
+        historyStateFor(section, normalizedCourseId, historyIndex, previous),
+        '',
+        location.href
+      );
+    }
+  }
+
+  function goBackToList(section) {
+    const state = history.state;
+    const from = state && state.from;
+    if (
+      historyInitialized &&
+      state &&
+      Number(state.index) > 0 &&
+      from &&
+      from.section === section &&
+      !from.courseId
+    ) {
+      history.back();
+      return;
+    }
+    navigateTo(section, null);
   }
 
   function renderSidebarAndNav() {
@@ -2113,7 +2184,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       }
       container.classList.remove('view-enter');
       applyStagger(container);
-      if (!prefersReducedMotion()) {
+      if (!prefersReducedMotion() && !suppressViewAnimation) {
         void container.offsetWidth;
         container.classList.add('view-enter');
         viewAnimationTimer = setTimeout(() => {
@@ -4008,7 +4079,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           break;
 
         case 'back-to-promedios':
-          navigateTo('promedios', null);
+          goBackToList('promedios');
           break;
 
         case 'toggle-course-edit':
@@ -4027,7 +4098,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         }
 
         case 'back-to-asistencias':
-          navigateTo('asistencias', null);
+          goBackToList('asistencias');
           break;
 
         case 'normalize-unit-weights': {
@@ -4583,6 +4654,7 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
     currentUser = session.user;
     await loadState();
     renderAll();
+    initHistory();
     setupEvents();
     startRemoteSync();
     setSyncStatus(
