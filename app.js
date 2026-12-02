@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1396,12 +1396,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const unit = rawUnit && typeof rawUnit === 'object' ? rawUnit : {};
       const evals = (Array.isArray(unit.evals) ? unit.evals : []).map((rawEval) => {
         const evaluation = rawEval && typeof rawEval === 'object' ? rawEval : {};
+        const realGrade = normalizeGrade(evaluation.grade);
         const normalized = {
           id: evaluation.id ? String(evaluation.id) : uid(),
           name: evaluation.name ? String(evaluation.name) : 'Evaluación',
           date: evaluation.date ? String(evaluation.date) : '',
           weight: Number(evaluation.weight) || 0,
-          grade: normalizeGrade(evaluation.grade)
+          grade: realGrade,
+          simulatedGrade:
+            realGrade === null ? normalizeGrade(evaluation.simulatedGrade) : null
         };
         if (Array.isArray(evaluation.subEvals) && evaluation.subEvals.length > 0) {
           normalized.subEvals = normalizeSubEvals(evaluation.subEvals);
@@ -2402,6 +2405,79 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   /* ==========================================================================
      VISTA 3A: DETALLE DE NOTAS Y PORCENTAJES DE UN RAMO
      ========================================================================== */
+  function simulatedGradeCount(course) {
+    return course.units.reduce(
+      (total, unit) =>
+        total +
+        unit.evals.filter(
+          (ev) => ev.grade === null && ev.simulatedGrade !== null && ev.simulatedGrade !== undefined
+        ).length,
+      0
+    );
+  }
+
+  function courseWithSimulatedGrades(course) {
+    return {
+      ...course,
+      units: course.units.map((unit) => ({
+        ...unit,
+        evals: unit.evals.map((ev) =>
+          ev.grade === null && ev.simulatedGrade !== null && ev.simulatedGrade !== undefined
+            ? { ...ev, grade: ev.simulatedGrade }
+            : ev
+        )
+      }))
+    };
+  }
+
+  function renderSimulationKpis(stReal, stSim, count) {
+    const real = displayCurrentGrade(stReal);
+    const sim = displayCurrentGrade(stSim);
+    const plural = count === 1 ? 'provisional' : 'provisionales';
+    const realColor =
+      real === null ? 'var(--text-muted)' : real >= stReal.passMark ? 'var(--ok)' : 'var(--danger)';
+
+    let note;
+    if (sim === null) {
+      note = `${count} ${plural}`;
+    } else if (sim >= stSim.passMark) {
+      note = `Aprobado · ${count} ${plural}`;
+    } else if (stSim.effectiveNeeded !== null && stSim.effectiveNeeded > 7.0) {
+      note = `Requiere acumulativa · ${count} ${plural}`;
+    } else if (stSim.effectiveNeeded !== null) {
+      note = `Necesitas ${fmtGrade(stSim.effectiveNeeded, 1)} · ${count} ${plural}`;
+    } else {
+      note = `${count} ${plural}`;
+    }
+
+    return `
+      <div class="kpi-item">
+        <span class="kpi-label">Nota real</span>
+        <span class="kpi-val" style="color:${realColor}">${real !== null ? fmtPoints(real) : '—'}</span>
+        <span class="kpi-note">${stReal.globalGradedWeight}% evaluado</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Nota simulada</span>
+        <span class="kpi-val" style="color:var(--warn)">${sim !== null ? fmtPoints(sim) : '—'}</span>
+        <span class="kpi-note">${escapeHtml(note)}</span>
+      </div>
+    `;
+  }
+
+  function renderKpisForRead(course, stReal) {
+    const count = simulatedGradeCount(course);
+    if (count === 0) return renderCourseKpisInner(stReal);
+    const stSim = computeCourseStats(courseWithSimulatedGrades(course));
+    return renderSimulationKpis(stReal, stSim, count);
+  }
+
+  function refreshSimulationKpis(course) {
+    const kpiEl = document.querySelector(`[data-course-kpis="${course.id}"]`);
+    if (!kpiEl) return;
+    const stReal = computeCourseStats(course);
+    kpiEl.innerHTML = renderKpisForRead(course, stReal);
+  }
+
   function renderCourseGradesReadOnly(course, st) {
     const passMark = st.passMark;
     const isMultiUnit = course.units.length > 1;
@@ -2412,8 +2488,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const cardsHtml = (unit.evals || [])
           .map((ev, eIdx) => {
             const ec = uSt.evalComputed[eIdx];
-            const g = ec.isSubdivided ? ec.subAvg : ec.grade;
-            const gradeCls = g === null ? '' : g >= passMark ? 'grade-pass' : 'grade-fail';
+            const canSimulate = !ec.isSubdivided && ev.grade === null;
+            const simulated =
+              canSimulate &&
+              ev.simulatedGrade !== null &&
+              ev.simulatedGrade !== undefined;
+            const displayGrade = simulated
+              ? ev.simulatedGrade
+              : ec.isSubdivided
+                ? ec.subAvg
+                : ec.grade;
+            const gradeCls =
+              displayGrade === null ? '' : displayGrade >= passMark ? 'grade-pass' : 'grade-fail';
             const subId = `ro-subnotes-${course.id}-${unit.id}-${ev.id}`;
 
             const plusHtml = ec.isSubdivided
@@ -2426,6 +2512,50 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                    aria-label="Ver sub-notas"
                  >+</button>`
               : '';
+
+            const simActionsHtml = canSimulate
+              ? `<div class="ro-prov-actions" ${simulated ? '' : 'hidden'}>
+                   <button
+                     type="button"
+                     class="ro-tick"
+                     data-action="confirm-simulated-grade"
+                     data-course-id="${course.id}"
+                     data-unit-id="${unit.id}"
+                     data-eval-id="${ev.id}"
+                     aria-label="Confirmar nota provisional"
+                   >✓</button>
+                   <button
+                     type="button"
+                     class="ro-x"
+                     data-action="discard-simulated-grade"
+                     data-course-id="${course.id}"
+                     data-unit-id="${unit.id}"
+                     data-eval-id="${ev.id}"
+                     aria-label="Descartar nota provisional"
+                   >✕</button>
+                 </div>`
+              : plusHtml;
+
+            const gradeBoxHtml = canSimulate
+              ? `<div class="ro-stat ${simulated ? 'sim' : ''}">
+                   <small data-sim-label>${simulated ? 'Nota provisional' : 'Nota'}</small>
+                   <input
+                     type="text"
+                     inputmode="decimal"
+                     class="ro-sim-input ${simulated ? 'has-value' : ''}"
+                     value="${simulated ? escapeHtml(String(ev.simulatedGrade)) : ''}"
+                     placeholder="—"
+                     aria-label="Nota provisional"
+                     data-action="edit-simulated-grade"
+                     data-course-id="${course.id}"
+                     data-unit-id="${unit.id}"
+                     data-eval-id="${ev.id}"
+                   />
+                 </div>`
+              : `<div class="ro-stat ${gradeCls ? (displayGrade >= passMark ? 'pass' : 'fail') : ''}">
+                   <small>Nota</small>
+                   <b>${displayGrade !== null ? fmtGrade(displayGrade) : '—'}</b>
+                 </div>`;
 
             const subListHtml = ec.isSubdivided
               ? `<div class="ro-subnotes" id="${subId}" hidden>
@@ -2460,19 +2590,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                     <div class="ro-eval-name">${escapeHtml(ev.name)}</div>
                     <div class="ro-eval-date">${ev.date ? escapeHtml(ev.date) : ''}</div>
                   </div>
-                  ${plusHtml}
+                  ${simActionsHtml}
                 </div>
                 <div class="ro-stats">
                   <div class="ro-stat">
                     <small>Peso</small>
                     <b>${ev.weight}%</b>
                   </div>
-                  <div class="ro-stat ${
-                    g !== null ? (g >= passMark ? 'pass' : 'fail') : ''
-                  }">
-                    <small>Nota</small>
-                    <b>${g !== null ? fmtGrade(g) : '—'}</b>
-                  </div>
+                  ${gradeBoxHtml}
                 </div>
                 ${subListHtml}
               </div>
@@ -2517,7 +2642,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ${renderOfficialGradeBadge(course)}
 
       <div class="course-kpi-row" data-course-kpis="${course.id}">
-        ${renderCourseKpisInner(st)}
+        ${renderKpisForRead(course, st)}
       </div>
 
       ${unitsHtml}
@@ -3898,6 +4023,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const course = state.courses.find((c) => c.id === t.dataset.courseId);
       if (!course) return;
 
+      if (action === 'edit-simulated-grade') {
+        const unit = course.units.find((u) => u.id === t.dataset.unitId);
+        const ev = unit?.evals.find((item) => item.id === t.dataset.evalId);
+        if (!ev) return;
+        const g = normalizeGrade(t.value);
+        ev.simulatedGrade = g;
+        t.classList.toggle('has-value', g !== null);
+        const card = t.closest('.ro-eval-card');
+        const stat = t.closest('.ro-stat');
+        if (stat) stat.classList.toggle('sim', g !== null);
+        const actions = card?.querySelector('.ro-prov-actions');
+        if (actions) actions.hidden = g === null;
+        const label = card?.querySelector('[data-sim-label]');
+        if (label) label.textContent = g !== null ? 'Nota provisional' : 'Nota';
+        saveState();
+        refreshSimulationKpis(course);
+        return;
+      }
+
       if (
         action === 'edit-eval-grade' ||
         action === 'edit-eval-weight' ||
@@ -3912,6 +4056,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         if (action === 'edit-eval-grade') {
           const g = normalizeGrade(t.value);
           ev.grade = g;
+          ev.simulatedGrade = null;
           t.classList.remove('grade-pass', 'grade-fail');
           if (g !== null) {
             t.classList.add(g >= (course.passMark || 3.95) ? 'grade-pass' : 'grade-fail');
@@ -4099,6 +4244,31 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           target.hidden = !willOpen;
           btn.textContent = willOpen ? '−' : '+';
           btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          break;
+        }
+
+        case 'confirm-simulated-grade': {
+          const unit = course?.units.find((u) => u.id === btn.dataset.unitId);
+          const ev = unit?.evals.find((item) => item.id === btn.dataset.evalId);
+          if (!ev) return;
+          const card = btn.closest('.ro-eval-card');
+          const input = card?.querySelector('input[data-action="edit-simulated-grade"]');
+          const g = normalizeGrade(input ? input.value : ev.simulatedGrade);
+          if (g === null) return;
+          ev.grade = g;
+          ev.simulatedGrade = null;
+          saveState();
+          renderAll();
+          break;
+        }
+
+        case 'discard-simulated-grade': {
+          const unit = course?.units.find((u) => u.id === btn.dataset.unitId);
+          const ev = unit?.evals.find((item) => item.id === btn.dataset.evalId);
+          if (!ev) return;
+          ev.simulatedGrade = null;
+          saveState();
+          renderAll();
           break;
         }
 

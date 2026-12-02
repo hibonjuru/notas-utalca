@@ -1032,6 +1032,69 @@ body {
   color: var(--danger);
 }
 
+.ro-stat.sim {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+}
+
+.ro-stat.sim small {
+  color: var(--warn);
+}
+
+.ro-stat:focus-within {
+  border-color: var(--warn-border);
+}
+
+.ro-sim-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  text-align: center;
+  font: 700 0.95rem/1.2 inherit;
+  padding: 0.1rem 0;
+  outline: none;
+}
+
+.ro-sim-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ro-sim-input.has-value {
+  color: var(--warn);
+}
+
+.ro-prov-actions {
+  display: flex;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+}
+
+.ro-tick,
+.ro-x {
+  width: 29px;
+  height: 29px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font: 800 0.9rem/1 inherit;
+  cursor: pointer;
+}
+
+.ro-tick {
+  border: 1px solid var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.ro-x {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
 .ro-subnotes {
   border-top: 1px dashed var(--border);
   margin-top: 0.55rem;
