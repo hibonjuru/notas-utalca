@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.8
+// @version      0.1.9
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '0.1.8';
+  const SCRIPT_VERSION = '0.1.9';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
@@ -705,14 +705,26 @@
   }
 
   function findDetailTable(root) {
-    return Array.from(root.querySelectorAll('table')).find((table) => {
+    const candidates = Array.from(root.querySelectorAll('table')).filter((table) => {
       const info = headerInfo(table);
+      if (!info) return false;
+      // Una tabla contenedora puede incluir el texto del detalle dentro de una
+      // celda; su "encabezado" sería una sola celda gigante. El detalle real
+      // tiene una fila con varias columnas cortas (Area, Evaluación, ...).
+      if (info.cells.length < 3) return false;
+      if (info.cells.some((cell) => cellText(cell).length > 40)) return false;
       return (
-        info &&
         columnIndex(info.texts, 'evaluaci') >= 0 &&
         columnIndex(info.texts, 'porcentaje') >= 0
       );
     });
+
+    // Ante varias tablas candidatas, elegir la que tiene más filas (los datos).
+    candidates.sort(
+      (a, b) => (b.rows ? b.rows.length : 0) - (a.rows ? a.rows.length : 0)
+    );
+
+    return candidates[0] || null;
   }
 
   // innerText no existe en documentos creados con DOMParser; reconstruimos
