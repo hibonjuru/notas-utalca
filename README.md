@@ -174,6 +174,18 @@ sin API ni credenciales: se ejecuta en Safari con tu sesión abierta.
 
 En macOS también puedes usar **+ → New Remote** desde la app de Userscripts.
 
+### Actualizar
+
+El script trae `@updateURL`, así que cuando publiquemos una versión nueva:
+
+1. Abre **aA → Userscripts**.
+2. Toca el icono de **descarga / actualización** y luego **Check Updates**.
+3. Si aparece una versión nueva, toca **Update** junto al script.
+
+Si lo instalaste antes de la v0.1.13, instala una vez más la versión actual desde
+la URL de arriba; de ahí en adelante las actualizaciones se hacen con
+**Check Updates** y no hace falta reinstalar a mano.
+
 ### Uso
 
 1. Abre Utalmático → **Notas Parciales** (la lista de ramos).

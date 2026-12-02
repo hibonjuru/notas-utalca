@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.12
+// @version      0.1.13
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -9,12 +9,14 @@
 // @match        http://inet.utalca.cl/intranet/*
 // @grant        GM.setClipboard
 // @run-at       document-idle
+// @updateURL    https://hibonjuru.github.io/notas-utalca/utalmatico-sync.meta.js
+// @downloadURL  https://hibonjuru.github.io/notas-utalca/utalmatico-sync.user.js
 // ==/UserScript==
 
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '0.1.12';
+  const SCRIPT_VERSION = '0.1.13';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
