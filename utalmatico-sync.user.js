@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.9
+// @version      0.1.10
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '0.1.9';
+  const SCRIPT_VERSION = '0.1.10';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
@@ -359,7 +359,10 @@
         (joined.includes('cod') && joined.includes('curso') && joined.includes('nota final')) ||
         (joined.includes('evaluaci') &&
           joined.includes('porcentaje') &&
-          (joined.includes('area') || joined.includes('calidad') || joined.includes('fecha')))
+          (joined.includes('area') ||
+            joined.includes('calidad') ||
+            joined.includes('fecha') ||
+            joined.includes('nota')))
       ) {
         return { row, cells, texts };
       }
@@ -1056,6 +1059,7 @@
     showPanel('Sincronizando…', `0 de ${courses.length} ramos`, null);
     const result = [];
     const errors = [];
+    const failures = [];
 
     for (let index = 0; index < courses.length; index++) {
       const item = courses[index];
@@ -1071,6 +1075,7 @@
 
       if (!link) {
         errors.push(`${item.name}: sin enlace al detalle`);
+        failures.push({ code: item.code, name: item.name, url: '', error: 'sin enlace al detalle', tables: [] });
         continue;
       }
 
@@ -1080,6 +1085,7 @@
         continue;
       }
 
+      let failure = null;
       try {
         const response = await fetch(link, {
           credentials: 'include',
@@ -1089,9 +1095,27 @@
         const html = await readHtmlResponse(response);
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const detail = parseDetailDocument(doc, item);
-        if (!detail) throw new Error('no se encontró la tabla de evaluaciones');
+        if (!detail) {
+          failure = {
+            code: item.code,
+            name: item.name,
+            url: redactSensitive(link),
+            error: 'no se encontró la tabla de evaluaciones',
+            tables: describeTables(doc).tables
+          };
+          throw new Error('no se encontró la tabla de evaluaciones');
+        }
         result.push(detail);
       } catch (error) {
+        failures.push(
+          failure || {
+            code: item.code,
+            name: item.name,
+            url: redactSensitive(link),
+            error: String(error.message || error),
+            tables: []
+          }
+        );
         errors.push(`${item.name}: ${error.message || error}`);
       }
 
@@ -1108,9 +1132,15 @@
     }
 
     const payload = buildPayload(result, getPeriod());
+    if (failures.length) {
+      payload.diagnostics = failures.slice(0, 3);
+    }
     const message = [
       `${result.length} ramos listos.`,
       errors.length ? `Fallaron ${errors.length}: ${errors.join(' · ')}` : '',
+      failures.length
+        ? 'El JSON incluye un diagnóstico de los fallos; si quieres, pégamelo para ajustar el parser.'
+        : '',
       'Copia el JSON y pégalo en Notas Utalca → Mi Cuenta → Pegar respaldo.'
     ]
       .filter(Boolean)
