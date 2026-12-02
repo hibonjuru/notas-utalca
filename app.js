@@ -2337,59 +2337,88 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const unitsHtml = course.units
       .map((unit, uIdx) => {
         const uSt = st.unitStats[uIdx];
-        const evalRowsHtml = (unit.evals || [])
+        const cardsHtml = (unit.evals || [])
           .map((ev, eIdx) => {
             const ec = uSt.evalComputed[eIdx];
             const g = ec.isSubdivided ? ec.subAvg : ec.grade;
             const gradeCls = g === null ? '' : g >= passMark ? 'grade-pass' : 'grade-fail';
+            const subId = `ro-subnotes-${course.id}-${unit.id}-${ev.id}`;
 
-            const subNotesHtml = ec.isSubdivided
-              ? `
-                <details class="subnotes-ro">
-                  <summary>${ec.subCount} sub-notas</summary>
-                  <div class="subnotes-ro-list">
-                    ${(ev.subEvals || [])
-                      .map((sub, sIdx) => {
-                        const subEc = ec.subEvalsComputed?.[sIdx] || {};
-                        const sg = subEc.grade;
-                        const subCls =
-                          sg === null ? '' : sg >= passMark ? 'grade-pass' : 'grade-fail';
-                        return `
-                          <div class="subnote-ro-row">
-                            <span class="subnote-ro-name">${escapeHtml(sub.name)}</span>
-                            <span class="grade-ro subnote-ro-grade ${subCls}">${
-                              sg !== null ? fmtGrade(sg) : '—'
-                            }</span>
-                          </div>
-                        `;
-                      })
-                      .join('')}
-                  </div>
-                </details>
-              `
+            const plusHtml = ec.isSubdivided
+              ? `<button
+                   type="button"
+                   class="ro-plus"
+                   data-action="toggle-subnotes"
+                   data-target="${subId}"
+                   aria-expanded="false"
+                   aria-label="Ver sub-notas"
+                 >+</button>`
+              : '';
+
+            const subListHtml = ec.isSubdivided
+              ? `<div class="ro-subnotes" id="${subId}" hidden>
+                   ${(ev.subEvals || [])
+                     .map((sub, sIdx) => {
+                       const subEc = ec.subEvalsComputed?.[sIdx] || {};
+                       const sg = subEc.grade;
+                       const subCls =
+                         sg === null ? '' : sg >= passMark ? 'grade-pass' : 'grade-fail';
+                       const share =
+                         subEc.unitSharePct != null
+                           ? subEc.unitSharePct
+                           : ev.weight / Math.max(1, ec.subCount || 1);
+                       return `
+                         <div class="ro-subrow">
+                           <span class="ro-subname">${escapeHtml(sub.name)}</span>
+                           <span class="ro-subpct">${fmtGrade(share, 1)}%</span>
+                           <span class="ro-subgrade ${subCls}">${
+                             sg !== null ? fmtGrade(sg) : '—'
+                           }</span>
+                         </div>
+                       `;
+                     })
+                     .join('')}
+                 </div>`
               : '';
 
             return `
-              <div class="eval-row eval-row-ro">
-                <div class="eval-info">
-                  <div class="eval-name-ro">${escapeHtml(ev.name)}</div>
-                  <div class="eval-meta-ro">${ev.date ? escapeHtml(ev.date) : ''}</div>
-                  ${subNotesHtml}
+              <div class="ro-eval-card">
+                <div class="ro-eval-top">
+                  <div class="ro-eval-title">
+                    <div class="ro-eval-name">${escapeHtml(ev.name)}</div>
+                    <div class="ro-eval-date">${ev.date ? escapeHtml(ev.date) : ''}</div>
+                  </div>
+                  ${plusHtml}
                 </div>
-                <span class="pct-ro">${ev.weight}%</span>
-                <span class="grade-ro ${gradeCls}">${g !== null ? fmtGrade(g) : '—'}</span>
+                <div class="ro-stats">
+                  <div class="ro-stat">
+                    <small>Peso</small>
+                    <b>${ev.weight}%</b>
+                  </div>
+                  <div class="ro-stat ${
+                    g !== null ? (g >= passMark ? 'pass' : 'fail') : ''
+                  }">
+                    <small>Nota</small>
+                    <b>${g !== null ? fmtGrade(g) : '—'}</b>
+                  </div>
+                </div>
+                ${subListHtml}
               </div>
             `;
           })
           .join('');
 
         return `
-          <div class="unit-block">
-            <div class="unit-header">
-              <div class="unit-title-ro">${escapeHtml(unit.name)}</div>
-              ${isMultiUnit ? `<span class="unit-weight-ro">Peso: ${unit.weight}%</span>` : ''}
+          <div class="ro-unit">
+            <div class="ro-unit-head">
+              <span>${escapeHtml(unit.name)}</span>
+              ${
+                isMultiUnit
+                  ? `<span class="ro-unit-weight">Peso: ${unit.weight}%</span>`
+                  : ''
+              }
             </div>
-            <div class="eval-list">${evalRowsHtml}</div>
+            <div class="ro-cards">${cardsHtml}</div>
           </div>
         `;
       })
@@ -3986,6 +4015,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           courseEditMode = !courseEditMode;
           renderAll();
           break;
+
+        case 'toggle-subnotes': {
+          const target = document.getElementById(btn.dataset.target);
+          if (!target) return;
+          const willOpen = target.hidden;
+          target.hidden = !willOpen;
+          btn.textContent = willOpen ? '−' : '+';
+          btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          break;
+        }
 
         case 'back-to-asistencias':
           navigateTo('asistencias', null);

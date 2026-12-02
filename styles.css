@@ -870,51 +870,19 @@ body {
   margin-top: 0.18rem;
 }
 
-/* Modo lectura del detalle de un ramo */
-.eval-row-ro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 3.2rem 3.2rem;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.eval-row-ro .eval-info {
-  min-width: 0;
-}
-
-.eval-name-ro {
-  font-size: 0.9rem;
-  line-height: 1.34;
-  font-weight: 500;
-  color: var(--text);
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-
-.eval-meta-ro {
-  font-size: 0.71rem;
-  color: var(--text-muted);
-  margin-top: 0.15rem;
-}
-
-.pct-ro,
+/* Modo lectura: tarjetas por evaluación */
 .grade-ro {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 3rem;
   min-height: 1.9rem;
+  padding: 0 0.5rem;
   border-radius: 8px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   font-size: 0.85rem;
   font-weight: 700;
-}
-
-.pct-ro {
-  color: var(--text-soft);
-}
-
-.grade-ro {
   color: var(--text);
 }
 
@@ -930,76 +898,191 @@ body {
   border-color: var(--danger-border);
 }
 
-.subnotes-ro {
-  margin-top: 0.35rem;
-}
-
-.subnotes-ro summary {
-  list-style: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--text-soft);
-  background: var(--surface-subtle);
+.ro-unit {
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.1rem 0.5rem;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 0.9rem;
 }
 
-.subnotes-ro summary::-webkit-details-marker {
-  display: none;
-}
-
-.subnotes-ro summary::after {
-  content: '▾';
-  font-size: 0.6rem;
-}
-
-.subnotes-ro[open] summary::after {
-  content: '▴';
-}
-
-.subnotes-ro-list {
-  margin-top: 0.35rem;
+.ro-unit-head {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.subnote-ro-row {
-  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0.6rem;
-  font-size: 0.78rem;
-  color: var(--text-soft);
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
 }
 
-.subnote-ro-name {
+.ro-unit-weight {
+  font-size: 0.78rem;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.ro-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem;
+}
+
+.ro-eval-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.8rem;
+}
+
+.ro-eval-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.ro-eval-title {
+  min-width: 0;
+}
+
+.ro-eval-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.ro-eval-date {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.ro-plus {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  font: 700 1.05rem/1 inherit;
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.ro-plus:active {
+  transform: scale(0.94);
+}
+
+.ro-stats {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.ro-stat {
+  flex: 1;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.4rem 0.5rem;
+  text-align: center;
+}
+
+.ro-stat small {
+  display: block;
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-bottom: 0.1rem;
+}
+
+.ro-stat b {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ro-stat.pass {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+}
+
+.ro-stat.pass b {
+  color: var(--ok);
+}
+
+.ro-stat.fail {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.ro-stat.fail b {
+  color: var(--danger);
+}
+
+.ro-subnotes {
+  border-top: 1px dashed var(--border);
+  margin-top: 0.55rem;
+  padding-top: 0.4rem;
+}
+
+.ro-subrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.4rem 3.4rem;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.3rem 0 0.3rem 0.55rem;
+  border-left: 2px solid var(--border);
+  margin-left: 2px;
+}
+
+.ro-subname {
+  font-size: 0.8rem;
+  color: var(--text-soft);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.subnote-ro-row .grade-ro {
-  min-height: 0;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font-size: 0.8rem;
+.ro-subpct {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
 }
 
-.unit-title-ro {
-  font-weight: 700;
-  font-size: 0.95rem;
-  color: var(--text);
-}
-
-.unit-weight-ro {
+.ro-subgrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.7rem;
+  border-radius: 7px;
+  border: 1px solid var(--border);
   font-size: 0.78rem;
+  font-weight: 700;
   color: var(--text-soft);
-  font-weight: 600;
+}
+
+.ro-subgrade.grade-pass {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+}
+
+.ro-subgrade.grade-fail {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
 }
 
 .input-group-compact {
