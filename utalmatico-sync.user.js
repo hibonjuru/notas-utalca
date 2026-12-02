@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.10
+// @version      0.1.11
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '0.1.10';
+  const SCRIPT_VERSION = '0.1.11';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
@@ -1101,6 +1101,10 @@
             name: item.name,
             url: redactSensitive(link),
             error: 'no se encontró la tabla de evaluaciones',
+            bodyText: redactSensitive(
+              (doc.body && (doc.body.innerText || doc.body.textContent) || '').slice(0, 1500)
+            ),
+            bodyHtml: redactSensitive(String((doc.body && doc.body.innerHTML) || '').slice(0, 2000)),
             tables: describeTables(doc).tables
           };
           throw new Error('no se encontró la tabla de evaluaciones');
