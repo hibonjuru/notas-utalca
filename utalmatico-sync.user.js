@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.0
+// @version      0.1.1
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
 // @match        https://inet.utalca.cl/intranet/*
 // @match        http://inet.utalca.cl/intranet/*
-// @grant        none
+// @grant        GM.setClipboard
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -446,6 +446,18 @@
   }
 
   function copyText(text) {
+    // En iPhone el panel vive dentro de un iframe de otro origen; la API del
+    // navegador suele estar bloqueada ahí. GM.setClipboard usa el portapapeles
+    // de la extensión y funciona sin ese problema.
+    try {
+      if (typeof GM !== 'undefined' && GM && typeof GM.setClipboard === 'function') {
+        return Promise.resolve(GM.setClipboard(text)).then((ok) => {
+          if (ok === false) throw new Error('No se pudo copiar');
+        });
+      }
+    } catch (error) {
+      // Si la extensión no expone la API, se intenta con el navegador.
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       return navigator.clipboard.writeText(text);
     }
