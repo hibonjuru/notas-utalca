@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Notas Utalca · Sincronizar Utalmático
 // @namespace    https://hibonjuru.github.io/notas-utalca/
-// @version      0.1.7
+// @version      0.1.8
 // @description  Extrae las notas de Utalmático y las copia para importarlas en Notas Utalca.
 // @match        https://condor2.utalca.cl/pls/sgc/*
 // @match        http://condor2.utalca.cl/pls/sgc/*
@@ -14,6 +14,7 @@
 (function () {
   'use strict';
 
+  const SCRIPT_VERSION = '0.1.8';
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
@@ -274,6 +275,7 @@
             name: 'Evaluaciones del Ramo',
             weight: 100,
             exigible: true,
+            placeholder: true,
             evals: [{ id: uid(), name: 'Evaluación 1', date: '', weight: 100, grade: null }]
           }
         ];
@@ -355,7 +357,9 @@
       const joined = texts.join(' ');
       if (
         (joined.includes('cod') && joined.includes('curso') && joined.includes('nota final')) ||
-        (joined.includes('area') && joined.includes('evaluaci') && joined.includes('porcentaje'))
+        (joined.includes('evaluaci') &&
+          joined.includes('porcentaje') &&
+          (joined.includes('area') || joined.includes('calidad') || joined.includes('fecha')))
       ) {
         return { row, cells, texts };
       }
@@ -404,6 +408,7 @@
   function describeTables(root) {
     const tables = Array.from(root.querySelectorAll('table'));
     return {
+      scriptVersion: SCRIPT_VERSION,
       page: location.href.split('?')[0],
       totalTables: tables.length,
       tables: tables
@@ -487,6 +492,12 @@
     if (params) {
       const endpoint = getLlamarEndpoint();
       if (endpoint) urls.push(joinEndpoint(endpoint, params));
+
+      // Rutas conocidas de Utalmático. La primera es la que usa la lista de
+      // parciales de Psicología; las demás son variantes por si cambia.
+      ['/pls/sgc/matico3_log.parcial_detalle', '/pls/sgc/matico2_log.parcial_detalle'].forEach(
+        (route) => urls.push(joinEndpoint(route, params))
+      );
 
       const path = location.pathname;
       const slash = path.lastIndexOf('/');
@@ -585,7 +596,13 @@
         lastDoc = doc;
         lastUrl = url;
         const detail = parseDetailDocument(doc, course);
-        if (detail && detail.units && detail.units.length) {
+        if (
+          detail &&
+          detail.units &&
+          detail.units.some(
+            (unit) => !unit.placeholder && unit.evals && unit.evals.length > 0
+          )
+        ) {
           const index = params ? url.indexOf(params) : -1;
           return {
             url,
@@ -617,6 +634,7 @@
     }
 
     return {
+      scriptVersion: SCRIPT_VERSION,
       page: location.href.split('?')[0],
       detailEndpoint: redactSensitive(getLlamarEndpoint()),
       llamarSource,
@@ -691,7 +709,6 @@
       const info = headerInfo(table);
       return (
         info &&
-        columnIndex(info.texts, 'area') >= 0 &&
         columnIndex(info.texts, 'evaluaci') >= 0 &&
         columnIndex(info.texts, 'porcentaje') >= 0
       );
@@ -886,7 +903,7 @@
 
     const heading = document.createElement('div');
     heading.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px;color:#be0f20;';
-    heading.textContent = title;
+    heading.textContent = `${title} · v${SCRIPT_VERSION}`;
     panel.appendChild(heading);
 
     const text = document.createElement('div');
