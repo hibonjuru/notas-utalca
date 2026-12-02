@@ -2342,16 +2342,40 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             const ec = uSt.evalComputed[eIdx];
             const g = ec.isSubdivided ? ec.subAvg : ec.grade;
             const gradeCls = g === null ? '' : g >= passMark ? 'grade-pass' : 'grade-fail';
-            const subNote = ec.isSubdivided
-              ? `<span class="badge badge-neutral" style="font-size:0.66rem;padding:0.05rem 0.3rem;">${ec.subCount} sub-notas</span>`
+
+            const subNotesHtml = ec.isSubdivided
+              ? `
+                <details class="subnotes-ro">
+                  <summary>${ec.subCount} sub-notas</summary>
+                  <div class="subnotes-ro-list">
+                    ${(ev.subEvals || [])
+                      .map((sub, sIdx) => {
+                        const subEc = ec.subEvalsComputed?.[sIdx] || {};
+                        const sg = subEc.grade;
+                        const subCls =
+                          sg === null ? '' : sg >= passMark ? 'grade-pass' : 'grade-fail';
+                        return `
+                          <div class="subnote-ro-row">
+                            <span class="subnote-ro-name">${escapeHtml(sub.name)}</span>
+                            <span class="grade-ro subnote-ro-grade ${subCls}">${
+                              sg !== null ? fmtGrade(sg) : '—'
+                            }</span>
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                </details>
+              `
               : '';
+
             return `
               <div class="eval-row eval-row-ro">
                 <div class="eval-info">
                   <div class="eval-name-ro">${escapeHtml(ev.name)}</div>
                   <div class="eval-meta-ro">${ev.date ? escapeHtml(ev.date) : ''}</div>
+                  ${subNotesHtml}
                 </div>
-                ${subNote}
                 <span class="pct-ro">${ev.weight}%</span>
                 <span class="grade-ro ${gradeCls}">${g !== null ? fmtGrade(g) : '—'}</span>
               </div>
@@ -2372,7 +2396,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       .join('');
 
     const acumHtml = course.acumOpcional?.enabled
-      ? `<div class="acum-box" data-acum-box="${course.id}">${renderAcumBoxInner(course, st)}</div>`
+      ? `<div class="acum-box" data-acum-box="${course.id}">${renderAcumBoxInner(course, st, true)}</div>`
       : '';
 
     return `
@@ -3216,7 +3240,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     `;
   }
 
-  function renderAcumBoxInner(course, st) {
+  function renderAcumBoxInner(course, st, readOnly = false) {
     const acum = course.acumOpcional;
     const g = normalizeGrade(acum.grade);
     const needNow = st.neededInAcum;
@@ -3247,16 +3271,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         </div>
         <div style="display:flex; align-items:center; gap:0.4rem;">
           <span style="font-size:0.75rem; color:var(--text-muted);">Examen:</span>
-          <input
-            type="text"
-            inputmode="decimal"
-            placeholder=""
-            class="grade-input"
-            style="width:52px; height:34px;"
-            value="${g !== null ? g : ''}"
-            data-action="edit-acum-grade"
-            data-course-id="${course.id}"
-          />
+          ${
+            readOnly
+              ? `<span class="grade-ro ${
+                  g === null ? '' : g >= st.passMark ? 'grade-pass' : 'grade-fail'
+                }" style="min-width:3rem;">${g !== null ? fmtGrade(g) : '—'}</span>`
+              : `<input
+                  type="text"
+                  inputmode="decimal"
+                  placeholder=""
+                  class="grade-input"
+                  style="width:52px; height:34px;"
+                  value="${g !== null ? g : ''}"
+                  data-action="edit-acum-grade"
+                  data-course-id="${course.id}"
+                />`
+          }
         </div>
       </div>
       <div style="font-size:0.79rem; color:var(--text-soft);">
