@@ -4,6 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
+const APP_VERSION = '23';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -3170,6 +3171,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <div class="account-row">
           <span>Ramos</span>
           <strong>${state.courses.length}</strong>
+        </div>
+        <div class="account-row">
+          <span>Versión</span>
+          <strong>${APP_VERSION}</strong>
         </div>
       </div>
 
