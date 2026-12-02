@@ -158,12 +158,21 @@ navegador sin iniciar sesión ni modificar nada.
 El script `utalmatico-sync.user.js` extrae las notas desde la página de Utalmático
 sin API ni credenciales: se ejecuta en Safari con tu sesión abierta.
 
-### Instalación
+### Instalación en iPhone
 
-1. Instala **Userscripts** desde la App Store.
-2. Abre la app → **+** → **Add Remote...** y pega:
+1. Instala **Userscripts** desde la App Store y ábrela una vez.
+2. Actívala en **Ajustes → Safari → Extensiones → Userscripts**.
+   En **Permisos**, elige **Todos los sitios web → Permitir** (o al menos
+   permite `inet.utalca.cl` y `condor2.utalca.cl`).
+3. En Safari abre:
    `https://hibonjuru.github.io/notas-utalca/utalmatico-sync.user.js`
-3. Permite el acceso a `condor2.utalca.cl` y `inet.utalca.cl`.
+4. Toca **aA → Userscripts**. Debe aparecer el aviso **Install / Instalar**;
+   tócalo y confirma.
+5. Vuelve a abrir Utalmático y comprueba en **aA → Userscripts** que el script
+   aparece activo, idealmente con la etiqueta `sub` (se está ejecutando dentro
+   del frame del portal).
+
+En macOS también puedes usar **+ → New Remote** desde la app de Userscripts.
 
 ### Uso
 
