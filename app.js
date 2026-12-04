@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -5247,7 +5247,53 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') saveState(true);
+      else checkForUpdates();
     });
+  }
+
+  let lastUpdateCheckAt = 0;
+
+  function showUpdateBanner() {
+    let banner = document.getElementById('update-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'update-banner';
+      banner.className = 'update-banner';
+      banner.hidden = true;
+      const text = document.createElement('span');
+      text.textContent = 'Nueva versión disponible';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'update-banner-btn';
+      btn.textContent = 'Recargar';
+      btn.addEventListener('click', () => location.reload());
+      banner.appendChild(text);
+      banner.appendChild(btn);
+      document.body.appendChild(banner);
+    }
+    if (!banner.hidden) return;
+    banner.hidden = false;
+  }
+
+  // Comprueba si GitHub Pages ya sirve una versión más nueva que la cacheada
+  // (la PWA instalada cachea fuerte). Si la hay, muestra el aviso "Recargar".
+  async function checkForUpdates() {
+    const now = Date.now();
+    if (now - lastUpdateCheckAt < 10000) return;
+    lastUpdateCheckAt = now;
+    try {
+      const res = await fetch(`app.js?t=${now}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const text = await res.text();
+      const match = text.match(/const APP_VERSION = '(\d+)'/);
+      if (!match) return;
+      const remoteVersion = Number(match[1]);
+      if (Number.isFinite(remoteVersion) && remoteVersion > Number(APP_VERSION)) {
+        showUpdateBanner();
+      }
+    } catch {
+      // Sin conexión: no molestar.
+    }
   }
 
   async function boot() {
@@ -5276,6 +5322,8 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
         6000
       );
     }
+
+    checkForUpdates();
   }
 
   document.addEventListener('DOMContentLoaded', boot);

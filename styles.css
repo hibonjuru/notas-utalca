@@ -1238,6 +1238,55 @@ body {
   }
 }
 
+/* Aviso de nueva versión disponible */
+.update-banner {
+  position: fixed;
+  top: calc(0.6rem + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: calc(100vw - 2rem);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid var(--red);
+  border-radius: 10px;
+  box-shadow: var(--shadow-hover);
+  padding: 0.55rem 0.8rem 0.55rem 0.95rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  animation: updateBannerIn 0.24s var(--ease-out) backwards;
+}
+
+.update-banner-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--red);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.35rem 0.85rem;
+  cursor: pointer;
+}
+
+.update-banner-btn:active {
+  transform: scale(0.95);
+}
+
+@keyframes updateBannerIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
 .ed-input-wrap {
   display: inline-flex;
   align-items: baseline;
@@ -2804,7 +2853,8 @@ body {
   .view-enter .account-section,
   .view-enter .account-actions,
   .view-enter .upload-tile,
-  .ed-done-fab {
+  .ed-done-fab,
+  .update-banner {
     animation: none;
     will-change: auto;
   }
