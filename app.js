@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2470,6 +2470,61 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     };
   }
 
+  function unitHasSimulatedGrades(unit) {
+    return (unit.evals || []).some((ev) => {
+      const isSubdivided = Array.isArray(ev.subEvals) && ev.subEvals.length > 0;
+      if (
+        !isSubdivided &&
+        ev.grade === null &&
+        ev.simulatedGrade !== null &&
+        ev.simulatedGrade !== undefined
+      ) {
+        return true;
+      }
+      return (ev.subEvals || []).some(
+        (sub) =>
+          sub.grade === null &&
+          sub.simulatedGrade !== null &&
+          sub.simulatedGrade !== undefined
+      );
+    });
+  }
+
+  function renderReadOnlyUnitBadges(unit, uSt, passMark) {
+    const badges = [];
+    if (unit.exigible) {
+      badges.push(`<span class="badge badge-neutral">Exigible ≥ ${passMark}</span>`);
+    }
+    if (!uSt.isWeightValid) {
+      badges.push(
+        `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span>`
+      );
+    } else {
+      badges.push(`<span class="badge badge-ok">100%</span>`);
+    }
+    if (unitHasSimulatedGrades(unit)) {
+      badges.push(`<span class="badge badge-warn">Simulada</span>`);
+    }
+    return `${badges.join(' ')} ${renderUnitSummaryPills(uSt, passMark)}`;
+  }
+
+  function refreshReadOnlyUnitBadges(course, unitId) {
+    const index = course.units.findIndex((unit) => unit.id === unitId);
+    if (index < 0) return;
+    const unit = course.units[index];
+    const st =
+      simulatedGradeCount(course) > 0
+        ? computeCourseStats(courseWithSimulatedGrades(course))
+        : computeCourseStats(course);
+    const uSt = st.unitStats[index];
+    if (!uSt) return;
+    const element = document.querySelector(
+      `[data-ro-unit-badges="${course.id}-${unit.id}"]`
+    );
+    if (!element) return;
+    element.innerHTML = renderReadOnlyUnitBadges(unit, uSt, st.passMark);
+  }
+
   function renderSimulationKpis(stReal, stSim, count) {
     const real = displayCurrentGrade(stReal);
     const sim = displayCurrentGrade(stSim);
@@ -2708,18 +2763,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           })
           .join('');
 
-        const unitBadges = [];
-        if (unit.exigible) {
-          unitBadges.push(`<span class="badge badge-neutral">Exigible ≥ ${passMark}</span>`);
-        }
-        if (!uSt.isWeightValid) {
-          unitBadges.push(
-            `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span>`
-          );
-        } else {
-          unitBadges.push(`<span class="badge badge-ok">100%</span>`);
-        }
-
         return `
           <div class="ro-unit">
             <div class="ro-unit-head">
@@ -2731,9 +2774,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                     : ''
                 }
               </div>
-              <div class="ro-unit-badges">
-                ${unitBadges.join(' ')}
-                ${renderUnitSummaryPills(uSt, passMark)}
+              <div class="ro-unit-badges" data-ro-unit-badges="${course.id}-${unit.id}">
+                ${renderReadOnlyUnitBadges(unit, uSt, passMark)}
               </div>
             </div>
             <div class="ro-cards">${cardsHtml}</div>
@@ -4223,6 +4265,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         if (label) label.textContent = g !== null ? 'Nota provisional' : 'Nota';
         saveState();
         refreshSimulationKpis(course);
+        refreshReadOnlyUnitBadges(course, t.dataset.unitId);
         return;
       }
 
@@ -4263,6 +4306,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
         saveState();
         refreshSimulationKpis(course);
+        refreshReadOnlyUnitBadges(course, t.dataset.unitId);
         return;
       }
 
