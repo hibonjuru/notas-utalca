@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -3158,6 +3158,30 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return parts.join(' ');
   }
 
+  function nextSubEvalName(ev) {
+    const subs = Array.isArray(ev.subEvals) ? ev.subEvals : [];
+
+    if (subs.length > 0) {
+      const firstName = String(subs[0].name || '').trim();
+      const baseMatch = firstName.match(/^(.*?)(?:\s+|-)?\d+\s*$/);
+      let base = baseMatch ? baseMatch[1].trim() : firstName;
+      if (!base) base = 'Sub-nota';
+
+      let maxNumber = 0;
+      subs.forEach((sub) => {
+        const match = String(sub.name || '').match(/(\d+)\s*$/);
+        if (match) maxNumber = Math.max(maxNumber, parseInt(match[1], 10));
+      });
+
+      return `${base} ${maxNumber > 0 ? maxNumber + 1 : subs.length + 1}`;
+    }
+
+    let baseName = String(ev.name || '').replace(/,.*$/, '').trim();
+    if (baseName.includes('·')) baseName = baseName.split('·')[0].trim();
+    if (baseName.length > 20 || !baseName) baseName = 'Control';
+    return `${baseName} 1`;
+  }
+
   function renderSubEvalsListHtml(ev, ec, passMark, courseId, unitId) {
     const subRows = (ev.subEvals || [])
       .map((sub, sIdx) => {
@@ -4784,13 +4808,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           const ev = unit?.evals.find((e) => e.id === btn.dataset.evalId);
           if (!ev) return;
           if (!Array.isArray(ev.subEvals)) ev.subEvals = [];
-          let baseName = ev.name.replace(/,.*$/, '').trim();
-          if (baseName.includes('·')) baseName = baseName.split('·')[0].trim();
-          if (baseName.length > 20) baseName = 'Control';
-          if (!baseName) baseName = 'Control';
           ev.subEvals.push({
             id: uid(),
-            name: `${baseName} ${ev.subEvals.length + 1}`,
+            name: nextSubEvalName(ev),
             grade: null
           });
           saveState();
