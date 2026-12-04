@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -3156,12 +3156,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           `<span class="badge ${cls}" style="font-size:0.68rem;padding:0.1rem 0.35rem;">Pendiente</span>`
         );
       }
-      parts.push(
-        `<button type="button" class="btn-sub-action" data-action="add-subeval" data-course-id="${courseId}" data-unit-id="${unitId}" data-eval-id="${ev.id}" style="padding:0.08rem 0.35rem;font-size:0.68rem;">+ Sub-nota</button>`
-      );
-      parts.push(
-        `<button type="button" class="btn-sub-action" data-action="open-subdivide-modal" data-course-id="${courseId}" data-unit-id="${unitId}" data-eval-id="${ev.id}" style="padding:0.08rem 0.35rem;font-size:0.68rem;" title="Reconfigurar cantidad de sub-notas">Ajustar N</button>`
-      );
     } else {
       if (ec.grade !== null) {
         parts.push(
@@ -3175,18 +3169,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           `<span class="badge ${cls}">Necesitas: ${fmtGrade(Math.max(1.0, ec.neededUniform), 1)}</span>`
         );
       }
-      parts.push(
-        `<button type="button" class="btn-subdivide-trigger" data-action="open-subdivide-modal" data-course-id="${courseId}" data-unit-id="${unitId}" data-eval-id="${ev.id}" title="Dividir este porcentaje en varios controles o notas">÷ Subdividir %</button>`
-      );
     }
 
-    const course = state.courses.find((c) => c.id === courseId);
-    const unit = course?.units?.find((u) => u.id === unitId);
-    if (!unit || unit.evals.length > 1) {
-      parts.push(
-        `<button type="button" class="btn-ghost" style="padding:0 4px;font-size:0.7rem;color:var(--text-muted);cursor:pointer;" data-action="delete-eval" data-course-id="${courseId}" data-unit-id="${unitId}" data-eval-id="${ev.id}">Borrar</button>`
-      );
-    }
     return parts.join(' ');
   }
 
