@@ -908,14 +908,34 @@ body {
 
 .ro-unit-head {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+.ro-unit-title-row {
+  display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--border);
   font-size: 0.98rem;
   font-weight: 700;
-  color: var(--text);
+}
+
+.ro-unit-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.ro-unit-badges .badge {
+  font-size: 0.66rem;
 }
 
 .ro-unit-weight {
@@ -1642,6 +1662,31 @@ body {
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
+}
+
+.ocr-debug {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.ocr-debug summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ocr-debug pre {
+  margin: 0.5rem 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 0.7rem;
+  line-height: 1.4;
 }
 
 /* Tarjeta de Asistencia Detectada (Adaptada a pantallas móviles) */

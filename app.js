@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2708,15 +2708,33 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           })
           .join('');
 
+        const unitBadges = [];
+        if (unit.exigible) {
+          unitBadges.push(`<span class="badge badge-neutral">Exigible ≥ ${passMark}</span>`);
+        }
+        if (!uSt.isWeightValid) {
+          unitBadges.push(
+            `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span>`
+          );
+        } else {
+          unitBadges.push(`<span class="badge badge-ok">100%</span>`);
+        }
+
         return `
           <div class="ro-unit">
             <div class="ro-unit-head">
-              <span>${escapeHtml(unit.name)}</span>
-              ${
-                isMultiUnit
-                  ? `<span class="ro-unit-weight">Peso: ${unit.weight}%</span>`
-                  : ''
-              }
+              <div class="ro-unit-title-row">
+                <span>${escapeHtml(unit.name)}</span>
+                ${
+                  isMultiUnit
+                    ? `<span class="ro-unit-weight">Peso: ${unit.weight}%</span>`
+                    : ''
+                }
+              </div>
+              <div class="ro-unit-badges">
+                ${unitBadges.join(' ')}
+                ${renderUnitSummaryPills(uSt, passMark)}
+              </div>
             </div>
             <div class="ro-cards">${cardsHtml}</div>
           </div>
@@ -3951,6 +3969,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       let text = '';
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
+      let pdf = null;
       if (isPdf) {
         if (!window.pdfjsLib) {
           if (statusEl) statusEl.textContent = 'Cargando lector de PDF...';
@@ -3968,23 +3987,30 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         }
         if (statusEl) statusEl.textContent = 'Leyendo documento PDF de la Utalca...';
         const buffer = await file.arrayBuffer();
-        const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+        pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
         let pdfText = '';
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           const content = await page.getTextContent();
-          let lastY = null;
-          let pageText = '';
+          const rows = [];
           for (const item of content.items) {
-            const currentY = item.transform ? Math.round(item.transform[5]) : null;
-            if (lastY !== null && currentY !== null && Math.abs(currentY - lastY) > 3) {
-              pageText += '\n';
-            } else if (pageText && !pageText.endsWith('\n') && !pageText.endsWith(' ')) {
-              pageText += ' ';
+            if (!item.str || !item.transform) continue;
+            const x = item.transform[4];
+            const y = item.transform[5];
+            let row = rows.find((candidate) => Math.abs(candidate.y - y) <= 4);
+            if (!row) {
+              row = { y, items: [] };
+              rows.push(row);
             }
-            pageText += item.str;
-            lastY = currentY;
+            row.items.push({ x, str: item.str });
           }
+          rows.sort((a, b) => b.y - a.y);
+          const pageText = rows
+            .map((row) => {
+              row.items.sort((a, b) => a.x - b.x);
+              return row.items.map((item) => item.str).join(' ');
+            })
+            .join('\n');
           pdfText += pageText + '\n';
         }
         text = pdfText;
@@ -4009,11 +4035,64 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         text = result?.data?.text || '';
       }
 
-      const detected = extractAttendanceData(text, targetCourseId);
+      let detected = extractAttendanceData(text, targetCourseId, state.courses);
+
+      // Si el PDF no trae texto legible (por ejemplo, escaneado) o no se
+      // detectó nada, se renderizan las páginas y se intenta OCR.
+      if (isPdf && detected.length === 0 && pdf) {
+        if (statusEl) statusEl.textContent = 'El PDF no tiene texto legible; leyendo con OCR...';
+        if (!window.Tesseract) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        }
+
+        let ocrText = '';
+        const maxPages = Math.min(pdf.numPages, 3);
+        for (let i = 1; i <= maxPages; i++) {
+          const page = await pdf.getPage(i);
+          const viewport = page.getViewport({ scale: 2 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) continue;
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          if (statusEl) statusEl.textContent = `OCR página ${i} de ${maxPages}...`;
+          const result = await window.Tesseract.recognize(canvas, 'spa+eng', {
+            logger: (m) => {
+              if (statusEl && m.status === 'recognizing text') {
+                statusEl.textContent = `OCR página ${i} (${Math.round((m.progress || 0) * 100)}%)...`;
+              }
+            }
+          });
+          ocrText += (result?.data?.text || '') + '\n';
+        }
+
+        if (ocrText.trim()) {
+          text = ocrText;
+          detected = extractAttendanceData(text, targetCourseId, state.courses);
+        }
+      }
 
       if (detected.length === 0) {
         if (statusEl) {
-          statusEl.textContent = 'No se detectaron datos claros de asistencia en el documento. Puedes ingresarlos manualmente abajo.';
+          statusEl.textContent =
+            'No se detectaron datos claros de asistencia. Si el PDF es una foto o escaneo, se intentó OCR; también puedes pegar el texto de la tabla.';
+        }
+        if (previewEl && text.trim()) {
+          previewEl.hidden = false;
+          previewEl.style.display = 'block';
+          previewEl.innerHTML = `
+            <details class="ocr-debug">
+              <summary>Ver texto detectado</summary>
+              <pre>${escapeHtml(text.slice(0, 4000))}</pre>
+            </details>
+          `;
         }
         return;
       }
@@ -4082,9 +4161,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           </div>
         `;
       }
-    } catch {
+    } catch (error) {
+      console.error('Error al procesar asistencia:', error);
       if (statusEl) {
-        statusEl.textContent = 'Error al procesar el archivo. Asegúrate de subir una imagen o PDF válido de la Utalca.';
+        statusEl.textContent =
+          'Error al procesar el archivo. Verifica que el PDF no esté protegido y que sea la constancia de asistencia de la Utalca.';
       }
     }
   }
@@ -4749,7 +4830,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           try {
             const text = await navigator.clipboard.readText();
             if (text && text.trim()) {
-              const detected = extractAttendanceData(text, null);
+              const detected = extractAttendanceData(text, null, state.courses);
               const statusEl = document.getElementById('att-ocr-status');
               const previewEl = document.getElementById('att-ocr-preview');
               if (detected.length === 0) {
