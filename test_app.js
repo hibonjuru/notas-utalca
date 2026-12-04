@@ -183,6 +183,43 @@ assert.strictEqual(u33Stats.isWeightValid, true);
 assert.strictEqual(u33Stats.gradedWeight, 33.3);
 assert.strictEqual(u33Stats.pendingWeight, 66.7);
 
+// 7b. Sub-notas: el aporte de la evaluación usa su nota redondeada a 1 decimal,
+// igual que la app oficial de la U (evita 3.95 vs 3.97).
+const roundedSubUnit = {
+  id: 'u-sub-round',
+  name: 'Unidad con subnotas',
+  weight: 100,
+  exigible: true,
+  evals: [
+    { id: 'r1', name: 'Prueba', weight: 20, grade: 4.8 },
+    {
+      id: 'r2',
+      name: 'Tareas',
+      weight: 30,
+      subEvals: [
+        { id: 's1', grade: 4.6 },
+        { id: 's2', grade: 4.8 },
+        { id: 's3', grade: 4.7 },
+        { id: 's4', grade: 4.7 }
+      ]
+    },
+    {
+      id: 'r3',
+      name: 'Control',
+      weight: 50,
+      subEvals: [
+        { id: 't1', grade: 3.1 },
+        { id: 't2', grade: 3.2 },
+        { id: 't3', grade: 3.2 },
+        { id: 't4', grade: 3.14 }
+      ]
+    }
+  ]
+};
+const roundedStats = computeUnitStats(roundedSubUnit, 3.95, false);
+assert.strictEqual(roundedStats.currentAvg, 3.97);
+assert.strictEqual(roundedStats.points, 3.97);
+
 // 8. Ramo terminado bajo la nota mínima (sin unidad exigible reprobada)
 const completeFailed = computeCourseStats({
   id: 'c-failed',

@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -129,6 +129,19 @@ function computeUnitStats(unit, passMark = 3.95, isMultiUnit = false) {
 
       const subAvg = subGradedCount > 0 ? Math.round((subGradedSum / subGradedCount) * 100) / 100 : null;
       const allSubGraded = subGradedCount === subCount && subCount > 0;
+      // La app oficial de la U usa la nota de la evaluación redondeada a 1
+      // decimal (la que se muestra) para calcular el aporte ponderado. Si se
+      // usa el promedio exacto de las sub-notas, el ramo puede quedar 0.02
+      // abajo (ej. 3.95 vs 3.97).
+      const roundedSubAvg =
+        subAvg !== null ? Number(fmtGrade(subAvg, 1)) : null;
+      const parentContribution =
+        allSubGraded && roundedSubAvg !== null
+          ? roundedSubAvg * (unitSharePct / 100)
+          : subGradedPoints;
+      if (allSubGraded && roundedSubAvg !== null) {
+        points += parentContribution - subGradedPoints;
+      }
 
       evalComputed.push({
         id: ev.id,
@@ -136,7 +149,8 @@ function computeUnitStats(unit, passMark = 3.95, isMultiUnit = false) {
         unitSharePct: Math.round(unitSharePct * 100) / 100,
         courseSharePct: Math.round(courseSharePct * 100) / 100,
         grade: allSubGraded ? subAvg : null,
-        contribUnitPts: subGradedCount > 0 ? Math.round(subGradedPoints * 10000) / 10000 : null,
+        contribUnitPts:
+          subGradedCount > 0 ? Math.round(parentContribution * 10000) / 10000 : null,
         contribCoursePts: null,
         isSubdivided: true,
         subCount,
