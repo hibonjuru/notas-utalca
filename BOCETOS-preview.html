@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bocetos visuales · Notas Utalca</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+  /* ===== Solo para el preview: marco, iconos y clases nuevas propuestas ===== */
+  body { padding: 0; background: var(--bg); }
+
+  /* En oscuro, rojo más intenso: se ajusta el token, no se hardcodea en componentes. */
+  :root[data-theme="dark"] {
+    --red: #ff2f45;
+    --red-soft: rgba(255, 47, 69, 0.12);
+    --red-border: rgba(255, 47, 69, 0.3);
+  }
+
+  .preview-bar {
+    position: sticky; top: 0; z-index: 200;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 0.75rem 1rem; background: var(--nav-bg);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .preview-bar h1 { font-size: 0.95rem; margin: 0; color: var(--red); }
+  .preview-bar .btn { min-height: 36px; }
+  .preview-section { padding: 1.5rem 1rem; max-width: 1100px; margin: 0 auto; }
+  .preview-section > h2 {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--text-muted); margin: 0 0 0.75rem; display: flex; align-items: center; gap: 0.5rem;
+  }
+  .preview-section > h2::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .preview-intro {
+    max-width: 680px; margin: 0 auto 0.9rem; font-size: 0.76rem;
+    line-height: 1.55; color: var(--text-muted); text-align: center;
+  }
+  .phone {
+    width: min(390px, 100%); margin: 0 auto; background: var(--bg);
+    border: 1px solid var(--border-strong); border-radius: 28px; overflow: hidden;
+    box-shadow: var(--shadow-hover);
+  }
+  .phone-body { padding: 1rem; }
+  .phone-note {
+    font-size: 0.7rem; color: var(--text-muted); text-align: center;
+    padding: 0.6rem 1rem 0.9rem; line-height: 1.45;
+  }
+
+  /* --- Cajas de icono y botones con icono --- */
+  .icon-box {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--red-soft); color: var(--red);
+  }
+  .icon-box svg { width: 20px; height: 20px; display: block; }
+  .icon-box--sm { width: 28px; height: 28px; border-radius: 8px; }
+  .icon-box--sm svg { width: 20px; height: 20px; }
+  .icon-box--lg { width: 32px; height: 32px; }
+  .icon-box--lg svg { width: 22px; height: 22px; }
+  .btn-icon { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+  .preview-section .btn-sm { min-height: 44px; }
+
+  /* --- Inicio --- */
+  .home-hero {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 0.75rem;
+    padding: 1rem; border-radius: 14px; border: 1px solid var(--border);
+    background: radial-gradient(circle at 100% 0%, var(--red-soft), transparent 58%), var(--surface);
+    margin-bottom: 0.75rem;
+  }
+  .home-hero-copy { min-width: 0; }
+  .home-eyebrow {
+    font-size: 0.64rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--text-muted);
+  }
+  .home-hero-title {
+    font-size: 0.98rem; font-weight: 700; color: var(--text);
+    margin: 0.12rem 0 0; line-height: 1.25;
+  }
+  .home-hero-sub {
+    font-size: 0.75rem; color: var(--text-soft); margin: 0.2rem 0 0;
+    line-height: 1.35; max-width: 220px;
+  }
+  .home-hero-stat { text-align: right; flex-shrink: 0; }
+  .home-hero-value {
+    display: block; font-size: 1.8rem; font-weight: 800; color: var(--red);
+    line-height: 1; font-variant-numeric: tabular-nums;
+  }
+  .home-hero-label {
+    display: block; margin-top: 0.2rem; font-size: 0.62rem;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+  }
+  .home-summary-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem; margin: 0 0 0.9rem;
+  }
+  .home-summary-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 0.6rem 0.65rem; min-width: 0; min-height: 72px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .home-summary-card .kpi-label { font-size: 0.6rem; letter-spacing: 0.03em; line-height: 1.2; }
+  .home-summary-card .kpi-val { font-size: 1.15rem; line-height: 1.15; margin-top: 0.08rem; }
+  .home-summary-card .kpi-note { font-size: 0.64rem; line-height: 1.2; }
+  .home-summary-card.is-danger { border-color: var(--danger-border); background: var(--danger-soft); }
+  .home-summary-card.is-danger .kpi-val { color: var(--danger); }
+  .home-section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 0.55rem;
+  }
+  .home-section-title { font-size: 0.82rem; font-weight: 700; margin: 0; color: var(--text); }
+  .home-section-hint { font-size: 0.7rem; color: var(--text-muted); }
+  .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+  .home-tile .circle-item {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 0.75rem 0.45rem; min-height: 128px; box-shadow: var(--shadow);
+    height: 100%; justify-content: flex-start;
+  }
+  .home-tile .circle-icon-wrap {
+    width: 54px; height: 54px; margin-bottom: 0.5rem;
+    background: var(--surface-subtle); border-color: var(--border);
+  }
+  .home-tile .circle-label { font-size: 0.72rem; line-height: 1.3; max-width: 100%; }
+  .home-tile .circle-sub-meta { font-size: 0.62rem; line-height: 1.2; margin-top: 0.15rem; }
+
+  /* --- Listas de ramos --- */
+  .section-nav-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+  .ramo-list { display: flex; flex-direction: column; gap: 0.65rem; }
+  .ramo-tile {
+    position: relative; overflow: hidden; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  }
+  .ramo-tile.is-danger { border-color: var(--danger-border); }
+  .ramo-tile.is-danger::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--danger);
+  }
+  .ramo-tile-main {
+    border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
+    display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 74px;
+    padding: 0.8rem 0.9rem; cursor: pointer;
+  }
+  .ramo-grade {
+    width: 54px; height: 54px; border-radius: 12px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+  }
+  .ramo-grade.grade-pass { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-border); }
+  .ramo-grade.grade-fail { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-border); }
+  .ramo-tile-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+  .ramo-tile-name { font-size: 0.88rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow-wrap: anywhere; }
+  .ramo-tile-meta { font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; margin-top: 0.1rem; }
+  .ramo-progress {
+    height: 4px; border-radius: 999px; background: var(--surface-muted);
+    overflow: hidden; margin: 0.4rem 0 0.35rem;
+  }
+  .ramo-progress > span { display: block; height: 100%; width: var(--pct, 0%); background: var(--red-fill); }
+  .ramo-progress.is-fail > span { background: var(--danger); }
+  .ramo-progress.is-ok > span { background: var(--ok); }
+  .ramo-progress.is-att > span { background: var(--red-fill); }
+  .ramo-tile-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .ramo-room {
+    display: inline-flex; align-items: center; gap: 0.25rem;
+    margin-top: 0.2rem; font-size: 0.68rem; color: var(--text-muted);
+  }
+  .ramo-room svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .ramo-chevron { width: 18px; height: 18px; color: var(--text-muted); flex-shrink: 0; }
+  .ramo-delete-btn {
+    position: absolute; right: 0.55rem; top: 50%; transform: translateY(-50%);
+    width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--surface-raised); border: 1px solid var(--border-strong); color: var(--danger);
+    cursor: pointer;
+  }
+  .list-tools { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .tool-pill {
+    min-height: 44px; padding: 0.4rem 0.7rem; border-radius: 999px;
+    border: 1px solid var(--border-strong); background: var(--surface);
+    font-size: 0.72rem; font-weight: 600; color: var(--text-soft);
+    display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;
+  }
+  .tool-pill .icon-box--sm { width: 28px; height: 28px; }
+  .empty-state {
+    text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px;
+    padding: 2rem 1rem; background: var(--surface-subtle);
+  }
+  .empty-state-icon {
+    width: 44px; height: 44px; border-radius: 14px; background: var(--red-soft); color: var(--red);
+    display: flex; align-items: center; justify-content: center; margin: 0 auto 0.55rem;
+  }
+  .empty-state-icon svg { width: 22px; height: 22px; }
+  .empty-state-title { font-size: 0.9rem; font-weight: 700; margin: 0.2rem 0; }
+  .empty-state-text { font-size: 0.76rem; color: var(--text-muted); margin: 0 0 0.85rem; line-height: 1.45; }
+
+  /* --- Segmented (Agregar Ramo / Tema) --- */
+  .segmented {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px;
+    background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 12px;
+    margin-bottom: 0.9rem;
+  }
+  .segmented.theme-options { grid-template-columns: repeat(3, 1fr); }
+  .segmented-btn {
+    min-height: 44px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--text-muted); font-size: 0.75rem; font-weight: 600; font-family: inherit; cursor: pointer;
+  }
+  .segmented-btn.active { background: var(--surface); color: var(--red); box-shadow: var(--shadow); }
+  .import-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.6rem; }
+  .upload-tile {
+    min-height: 128px; padding: 1rem 0.75rem; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 0.1rem;
+  }
+  .upload-tile--primary { border-style: solid; border-color: var(--red-border); background: var(--red-soft); color: var(--red); }
+  .upload-icon {
+    width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border: 1px solid var(--border); color: var(--red); margin-bottom: 0.45rem;
+  }
+  .upload-icon svg { width: 20px; height: 20px; }
+  .upload-title { font-size: 0.82rem; font-weight: 600; line-height: 1.3; }
+  .upload-sub { font-size: 0.68rem; color: var(--text-muted); font-weight: 400; line-height: 1.35; }
+  .import-hint { font-size: 0.7rem; color: var(--text-muted); margin: 0.45rem 0 0; line-height: 1.45; }
+  .paste-panel {
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: 12px; padding: 0.85rem;
+  }
+  .field-label {
+    display: block; font-size: 0.64rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.35rem;
+  }
+  .paste-panel .paste-textarea { min-height: 150px; background: var(--surface); }
+
+  /* --- Detalle de asistencia: fechas, días y horario --- */
+  .att-card { padding: 1rem; border-radius: 12px; background: var(--surface-subtle); }
+  .att-card.is-ok { border-left: 3px solid var(--ok); }
+  .att-card.is-risk { border-left: 3px solid var(--danger); }
+  .att-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+  .att-title { font-size: 0.84rem; font-weight: 600; color: var(--red); }
+  .att-sub { font-size: 0.7rem; color: var(--text-muted); }
+  .att-progress {
+    height: 8px; border-radius: 999px; background: var(--surface-muted);
+    overflow: hidden; margin: 0.7rem 0 0.2rem;
+  }
+  .att-progress > span { display: block; height: 100%; width: var(--pct, 0%); background: var(--ok); }
+  .att-card.is-risk .att-progress > span { background: var(--danger); }
+  .att-summary .kpi-val { font-size: 1.5rem; }
+
+  .att-setup {
+    display: flex; flex-direction: column; gap: 0.8rem;
+    margin-top: 0.8rem;
+  }
+  .att-block-label {
+    font-size: 0.62rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--text-muted);
+  }
+  .att-field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .att-section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .att-section-note { font-size: 0.62rem; color: var(--text-muted); }
+
+  /* Período: tarjeta compacta, no dos date inputs pelados */
+  .period-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 0.75rem; display: flex; flex-direction: column; gap: 0.6rem;
+  }
+  .period-head { display: flex; align-items: center; gap: 0.55rem; }
+  .period-copy { flex: 1; min-width: 0; }
+  .period-eyebrow {
+    display: block; font-size: 0.56rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--text-muted);
+  }
+  .period-range {
+    display: flex; align-items: center; gap: 0.35rem; margin-top: 0.05rem;
+    font-size: 0.86rem; font-weight: 700; color: var(--text);
+  }
+  .period-range svg { width: 14px; height: 14px; color: var(--text-muted); flex-shrink: 0; }
+  .period-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .date-pill {
+    display: flex; flex-direction: column; gap: 0.05rem; min-width: 0;
+    min-height: 48px; padding: 0.35rem 0.5rem; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--surface-subtle);
+  }
+  .date-pill > span {
+    font-size: 0.55rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted);
+  }
+  .date-pill input {
+    width: 100%; border: 0; background: transparent; color: var(--text);
+    font-family: inherit; font-size: 14px; outline: none; padding: 0; min-height: 24px;
+  }
+  .date-pill input:focus { color: var(--red); }
+  .period-result {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem;
+    padding-top: 0.55rem; border-top: 1px solid var(--border);
+  }
+  .period-result-value {
+    font-size: 1.3rem; font-weight: 800; line-height: 1.1;
+    font-variant-numeric: tabular-nums; color: var(--text);
+  }
+  .period-result-hours { margin-left: auto; font-size: 0.62rem; color: var(--text-muted); }
+
+  .weekday-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .weekday-chip {
+    min-height: 44px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--surface-subtle); color: var(--text-muted);
+    font-family: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer;
+  }
+  .weekday-chip.active { background: var(--red-soft); border-color: var(--red-border); color: var(--red); }
+
+  /* Importar horario */
+  .import-card {
+    display: flex; align-items: center; gap: 0.6rem;
+    padding: 0.75rem; border: 1px solid var(--red-border); border-radius: 12px;
+    background: var(--red-soft); cursor: pointer;
+  }
+  .import-card .icon-box--lg { background: var(--surface); border: 1px solid var(--border); }
+  .import-copy { flex: 1; min-width: 0; }
+  .import-title { display: block; font-size: 0.84rem; font-weight: 600; color: var(--red); line-height: 1.25; }
+  .import-sub { display: block; margin-top: 2px; font-size: 0.66rem; color: var(--text-muted); line-height: 1.35; }
+  .import-action { flex-shrink: 0; }
+
+  .detected-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 0.65rem; display: flex; flex-direction: column; gap: 0.35rem;
+  }
+  .detected-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .detected-title { font-size: 0.68rem; font-weight: 700; color: var(--text-soft); }
+  .detected-row {
+    display: flex; align-items: flex-start; gap: 0.5rem;
+    padding: 0.45rem 0; border-top: 1px dashed var(--border);
+  }
+  .detected-row:first-of-type { border-top: 0; }
+  .detected-row input { accent-color: var(--red); width: 16px; height: 16px; margin-top: 3px; flex-shrink: 0; }
+  .detected-copy { flex: 1; min-width: 0; }
+  .detected-row b { display: block; font-size: 0.74rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .detected-row small { display: block; margin-top: 1px; font-size: 0.61rem; color: var(--text-muted); line-height: 1.35; }
+  .detected-edit {
+    border: 0; background: transparent; color: var(--red); font-family: inherit;
+    font-size: 0.6rem; font-weight: 600; padding: 0.2rem 0; cursor: pointer;
+  }
+  .detected-actions {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    padding-top: 0.5rem; border-top: 1px solid var(--border);
+  }
+  .detected-count { font-size: 0.61rem; color: var(--text-muted); }
+
+  .current-schedule {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 0.65rem;
+  }
+  .current-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 2px; }
+  .current-title { font-size: 0.68rem; font-weight: 700; color: var(--text-soft); }
+  .current-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    padding: 0.4rem 0; border-top: 1px dashed var(--border);
+  }
+  .current-row > .current-day { flex-shrink: 0; font-size: 0.66rem; font-weight: 700; color: var(--text); }
+  .current-row em { font-style: normal; font-size: 0.58rem; color: var(--text-muted); }
+
+  /* Componente horario del día: 3 variantes */
+  .variant-board {
+    width: min(390px, 100%); margin: 0 auto 1rem;
+    display: flex; flex-direction: column; gap: 0.65rem;
+  }
+  .variant-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 0.75rem;
+  }
+  .variant-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+  .variant-letter {
+    width: 28px; height: 24px; border-radius: 7px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--red-soft); color: var(--red); font-size: 0.58rem; font-weight: 800;
+  }
+  .variant-title { font-size: 0.72rem; font-weight: 600; color: var(--text); }
+  .variant-sub { font-size: 0.6rem; color: var(--text-muted); }
+  .variant-head .badge { margin-left: auto; }
+  /* B1a–B1d · derivadas ultra-minimalistas de B1 */
+  .tl-caption {
+    display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
+    font-size: 0.62rem; font-weight: 600; color: var(--text-soft);
+  }
+  .tl-caption span { font-weight: 500; color: var(--text-muted); }
+
+  /* B1a · línea continua con puntos de pausa */
+  .tl1a { display: flex; flex-direction: column; gap: 4px; }
+  .tl1a-track { display: flex; align-items: center; height: 3px; border-radius: 999px; background: var(--surface-muted); }
+  .tl1a-seg { flex: 1; height: 3px; border-radius: 999px; background: var(--red-fill); }
+  .tl1a-gap { flex: 0 0 20px; height: 3px; position: relative; background: var(--surface-muted); }
+  .tl1a-dot {
+    position: absolute; left: 50%; top: 50%; width: 3px; height: 3px;
+    border-radius: 50%; background: var(--text-muted); transform: translate(-50%, -50%);
+  }
+  .tl1a-times { display: flex; align-items: flex-start; }
+  .tl1a-time-group {
+    flex: 1; display: flex; justify-content: space-between; gap: 2px;
+    font-size: 0.68rem; font-weight: 500; color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .tl1a-break { flex: 0 0 20px; text-align: center; font-size: 0.6rem; color: var(--text-muted); }
+  .tl1a--compact { gap: 3px; }
+  .tl1a--compact .tl1a-gap, .tl1a--compact .tl1a-break { flex-basis: 18px; }
+  .tl1a--compact .tl1a-time-group { font-size: 0.6rem; }
+  .tl1a--compact .tl1a-break { font-size: 0.54rem; }
+  .current-row .tl1a { flex: 1; min-width: 0; }
+
+  /* B1b · segmentos finos con pausa tipográfica */
+  .tl1b { display: flex; flex-direction: column; gap: 4px; }
+  .tl1b-track { display: flex; align-items: center; height: 4px; }
+  .tl1b-seg { flex: 1; height: 4px; border-radius: 2px; background: var(--red-fill); }
+  .tl1b-pause { flex: 0 0 34px; height: 4px; display: flex; align-items: center; justify-content: center; gap: 2px; }
+  .tl1b-pause i { display: block; width: 1px; height: 6px; background: var(--text-muted); opacity: 0.55; }
+  .tl1b-times { display: flex; align-items: flex-start; }
+  .tl1b-time {
+    flex: 1; text-align: center; font-size: 0.68rem; font-weight: 500;
+    color: var(--text-soft); font-variant-numeric: tabular-nums;
+  }
+  .tl1b-break { flex: 0 0 34px; text-align: center; font-size: 0.62rem; color: var(--text-muted); }
+
+  /* B1c · texto primero, línea de apoyo */
+  .tl1c { display: flex; flex-direction: column; }
+  .tl1c-flow { display: flex; align-items: flex-start; }
+  .tl1c-block { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .tl1c-time {
+    font-size: 0.72rem; font-weight: 600; color: var(--text);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .tl1c-underline { height: 3px; width: 100%; border-radius: 2px; background: var(--red-fill); }
+  .tl1c-gap {
+    flex: 0 0 34px; padding-top: 1px; text-align: center;
+    font-size: 0.62rem; color: var(--text-muted);
+  }
+
+  /* B1d · ghost / quiet */
+  .tl1d { display: flex; flex-direction: column; gap: 4px; }
+  .tl1d-row { display: flex; align-items: flex-start; }
+  .tl1d-block { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .tl1d-seg {
+    height: 4px; border-radius: 2px; background: var(--red-soft);
+    border: 1px solid var(--red-border); box-sizing: border-box;
+  }
+  .tl1d-time {
+    text-align: center; font-size: 0.68rem; color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .tl1d-gap { flex: 0 0 26px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .tl1d-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); }
+  .tl1d-break { font-size: 0.58rem; color: var(--text-muted); }
+
+  .manual-toggle {
+    width: 100%; min-height: 44px; display: flex; align-items: center; gap: 0.5rem;
+    padding: 0 0.65rem; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text); font-family: inherit;
+    font-size: 0.7rem; font-weight: 600; cursor: pointer;
+  }
+  .manual-toggle .manual-summary-text { margin-left: auto; font-size: 0.6rem; font-weight: 500; color: var(--text-muted); }
+  .manual-toggle .chevron { width: 16px; height: 16px; color: var(--text-muted); }
+
+  .manual-period-card { padding: 0.7rem; }
+  .manual-day {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    padding: 0.65rem; display: flex; flex-direction: column; gap: 0.4rem;
+  }
+  .manual-day-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.74rem; font-weight: 600; }
+  .manual-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.4rem; align-items: end; }
+  .time-field { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .time-field > span { font-size: 0.56rem; font-weight: 600; color: var(--text-muted); }
+  .time-field input {
+    width: 100%; min-height: 44px; border: 1px solid var(--border-strong);
+    border-radius: 8px; background: var(--surface); color: var(--text);
+    padding: 0 0.45rem; font-family: inherit; font-size: 14px; outline: none;
+  }
+  .time-field input:focus { border-color: var(--red); }
+  .manual-break { font-size: 0.6rem; color: var(--text-muted); }
+  .manual-add {
+    align-self: flex-start; min-height: 32px; padding: 0 2px; border: 0;
+    background: transparent; color: var(--text-muted); font-family: inherit;
+    font-size: 0.62rem; font-weight: 600; cursor: pointer;
+  }
+  .manual-add:hover { color: var(--red); }
+  .manual-actions { display: flex; gap: 0.5rem; }
+  .manual-actions .btn { flex: 1; }
+  .att-hint { margin: 0.15rem 0 0; font-size: 0.66rem; color: var(--text-muted); line-height: 1.4; }
+
+  .attendance-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.8rem; }
+  .att-btn {
+    min-height: 52px; border-radius: 10px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.05rem;
+    font-family: inherit; cursor: pointer; border: 1px solid;
+  }
+  .att-btn strong { font-size: 0.95rem; }
+  .att-btn span { font-size: 0.68rem; }
+  .att-btn-present { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
+  .att-btn-absent { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+  .attendance-inputs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.7rem; }
+  .att-mini-field {
+    display: block; min-height: 60px; padding: 0.5rem 0.6rem;
+    border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface);
+  }
+  .att-mini-field > span { display: block; font-size: 0.62rem; color: var(--text-muted); margin-bottom: 0.1rem; }
+  .att-mini-field input {
+    width: 100%; border: 0; background: transparent; color: var(--text);
+    font-family: inherit; font-size: 1.05rem; font-weight: 700; text-align: center; outline: none;
+    padding: 0.1rem 0;
+  }
+  .att-basis {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem;
+    margin-top: 0.55rem; font-size: 0.66rem; color: var(--text-muted);
+  }
+  .att-advice {
+    background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--ok);
+    border-radius: 8px; padding: 0.65rem 0.75rem; font-size: 0.76rem; line-height: 1.45;
+    color: var(--text-soft); margin-top: 0.7rem;
+  }
+  .att-advice strong { color: var(--text); }
+  .att-actions {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;
+    margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border);
+  }
+
+  /* --- Mi Cuenta --- */
+  .account-hero {
+    display: flex; gap: 0.8rem; align-items: center; padding: 1rem; border-radius: 14px;
+    border: 1px solid var(--border);
+    background: radial-gradient(circle at 100% 0%, var(--red-soft), transparent 55%), var(--surface);
+    margin-bottom: 0.9rem;
+  }
+  .account-avatar {
+    width: 52px; height: 52px; border-radius: 16px; background: var(--red-fill); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .account-hero-copy { flex: 1; min-width: 0; }
+  .account-eyebrow { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+  .account-hero-name { font-size: 0.95rem; font-weight: 700; margin: 0; line-height: 1.25; }
+  .account-hero-sub { font-size: 0.74rem; color: var(--text-soft); }
+  .account-section.is-card {
+    border: 1px solid var(--border); border-radius: 12px; padding: 1rem;
+    background: var(--surface); margin-bottom: 0.75rem;
+  }
+  .account-section-title {
+    font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--red); margin: 0 0 0.6rem;
+  }
+  .account-list { padding: 0.15rem 0.85rem; background: var(--surface-subtle); border-radius: 10px; }
+  .account-restore-card {
+    display: flex; justify-content: space-between; align-items: center; gap: 0.6rem;
+    padding: 0.65rem 0.75rem; border: 1px solid var(--warn-border); background: var(--warn-soft);
+    border-radius: 10px; margin-bottom: 0.75rem;
+  }
+  .account-restore-card strong { display: block; font-size: 0.78rem; color: var(--warn-text); }
+  .account-restore-card span { font-size: 0.7rem; color: var(--warn-text); }
+  .account-actions { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
+  .account-action-tile {
+    display: flex; align-items: center; gap: 0.6rem; min-height: 58px; padding: 0.65rem 0.75rem;
+    text-align: left; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface-subtle); color: var(--text-soft); font-family: inherit;
+    width: 100%; cursor: pointer;
+  }
+  .account-action-tile b { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text); }
+  .account-action-tile small { font-size: 0.69rem; color: var(--text-muted); }
+  .account-action-icon {
+    width: 30px; height: 30px; border-radius: 8px; background: var(--red-soft); color: var(--red);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .account-action-icon svg { width: 20px; height: 20px; }
+  .account-danger-zone { margin-top: 0.5rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+
+  /* --- Detalle de ramo: piezas existentes, solo reestilizadas --- */
+  .course-room {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    min-height: 32px; margin: -0.35rem 0 0.8rem; padding: 0;
+    border: 0; background: transparent; color: var(--text-muted);
+    font-family: inherit; font-size: 0.7rem; cursor: pointer;
+  }
+  .course-room svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .course-room.is-editing { min-height: 44px; cursor: text; }
+  .course-room-input {
+    width: 52px; border: 0; border-bottom: 1px dashed var(--border-strong);
+    background: transparent; color: var(--text-soft); font-family: inherit;
+    font-size: 0.7rem; padding: 0 0 0.1rem; outline: none;
+  }
+  .course-room-input:focus { border-color: var(--red); color: var(--text); }
+  .ro-unit-footer {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;
+    padding: 0.6rem 0.9rem; border-top: 1px solid var(--border); background: var(--surface-subtle);
+  }
+  .ro-unit-footer.is-read { background: transparent; }
+  .ro-unit-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .ro-unit-action {
+    min-height: 44px; padding: 0.3rem 0.55rem; border: 0; border-radius: 8px;
+    background: transparent; color: var(--text-soft); font-family: inherit;
+    font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.3rem;
+  }
+  .ro-unit-action--accent { color: var(--red); }
+  .ro-unit-action--danger { color: var(--danger); }
+  .ro-unit-action svg { width: 16px; height: 16px; }
+  .ro-unit-foot-meta { font-size: 0.68rem; color: var(--text-muted); }
+  .acum-box {
+    background: var(--surface-subtle); border: 1px solid var(--red-border); border-left: 3px solid var(--red-fill);
+    border-radius: 12px; padding: 0.9rem 1rem; margin-bottom: 0.75rem;
+  }
+  .acum-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.55rem; }
+  .acum-icon {
+    width: 30px; height: 30px; border-radius: 9px; background: var(--red-soft); color: var(--red);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .acum-icon svg { width: 20px; height: 20px; }
+  .acum-head-copy { flex: 1; min-width: 0; }
+  .acum-title { display: block; font-size: 0.82rem; font-weight: 600; color: var(--red); }
+  .acum-sub { font-size: 0.68rem; color: var(--text-muted); }
+  .acum-body { display: flex; flex-direction: column; gap: 0.45rem; }
+  .acum-grade-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .acum-grade-label { font-size: 0.75rem; font-weight: 600; color: var(--text-soft); }
+  .acum-grade-row .ed-input-wrap {
+    min-height: 44px; min-width: 64px; justify-content: center; align-items: center;
+    border-bottom: 1px dashed var(--border-strong); padding: 0 0.35rem;
+  }
+  .acum-msg { font-size: 0.76rem; color: var(--text-soft); line-height: 1.45; margin: 0; }
+  .acum-msg strong { color: var(--text); }
+  .course-tools {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;
+    margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border);
+  }
+  .course-tool {
+    min-height: 44px; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface-subtle); color: var(--text-soft); font-size: 0.72rem; font-weight: 600;
+    font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  }
+  .course-tool svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .course-tool.is-active { border-color: var(--red-border); background: var(--red-soft); color: var(--red); }
+  .demo-fab { margin: 0.9rem 0 0; display: flex; justify-content: flex-end; }
+  .demo-fab .ed-done-fab { position: relative; right: auto; bottom: auto; background: var(--red-fill); }
+  .mock-section {
+    border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+    margin-bottom: 0.75rem; overflow: hidden;
+  }
+  .mock-section-title {
+    display: block; font-size: 0.66rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--text-muted); padding: 0.6rem 0.9rem 0.2rem;
+  }
+  .mock-bottom-nav {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem;
+    background: var(--nav-bg); border-top: 1px solid var(--border); padding: 0.35rem 0.6rem;
+  }
+  .mock-bottom-tab {
+    background: transparent; border: 0; color: var(--text-muted); font-size: 0.62rem;
+    font-family: inherit; padding: 0.35rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  }
+  .mock-bottom-tab svg { width: 18px; height: 18px; }
+  .mock-bottom-tab.active { color: var(--red); font-weight: 600; }
+  .ed-menu-tile { background: var(--surface-raised); }
+  .ro-plus svg { width: 14px; height: 14px; display: block; }
+  @media (prefers-reduced-motion: reduce) {
+    .import-card,
+    .detected-card,
+    .manual-day { transition: none; }
+  }
+  .preview-subtitle {
+    margin: 0.25rem 0 0.55rem; text-align: center; font-size: 0.66rem;
+    font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+<div class="preview-bar">
+  <h1>Bocetos · Notas Utalca</h1>
+  <div style="display:flex;gap:0.4rem;">
+    <button type="button" class="btn btn-sm" id="theme-dark">Oscuro</button>
+    <button type="button" class="btn btn-sm" id="theme-light">Claro</button>
+  </div>
+</div>
+
+<!-- 1 · Inicio -->
+<section class="preview-section" id="inicio">
+  <h2>1 · Inicio</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Inicio</h2>
+          <div class="section-nav-sub">Semestre en curso · resumen rápido</div>
+        </div>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm" data-nav="cuenta">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Mi Cuenta
+          </button>
+        </div>
+      </div>
+
+      <div class="home-hero">
+        <div class="home-hero-copy">
+          <span class="home-eyebrow">Semestre en curso</span>
+          <h2 class="home-hero-title">Tu semestre, en orden</h2>
+          <p class="home-hero-sub">Notas, asistencia y alertas en una sola vista.</p>
+        </div>
+        <div class="home-hero-stat">
+          <span class="home-hero-value">5.8</span>
+          <span class="home-hero-label">promedio</span>
+        </div>
+      </div>
+
+      <div class="home-summary-grid">
+        <div class="home-summary-card">
+          <span class="kpi-label">Ramos</span>
+          <span class="kpi-val">6</span>
+          <span class="kpi-note">activos</span>
+        </div>
+        <div class="home-summary-card">
+          <span class="kpi-label">Asistencias</span>
+          <span class="kpi-val">4</span>
+          <span class="kpi-note">con control</span>
+        </div>
+        <div class="home-summary-card is-danger">
+          <span class="kpi-label">Alertas</span>
+          <span class="kpi-val">1</span>
+          <span class="kpi-note">en alerta</span>
+        </div>
+      </div>
+
+      <div class="home-section-head">
+        <h3 class="home-section-title">Accesos rápidos</h3>
+        <span class="home-section-hint">6 opciones</span>
+      </div>
+
+      <div class="circle-grid home-grid">
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="promedios">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg></span>
+            </div>
+            <span class="circle-label">Promedios y Notas</span>
+            <span class="circle-sub-meta">6 ramos inscritos</span>
+          </button>
+        </div>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="asistencias">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg></span>
+            </div>
+            <span class="circle-label">Control de Asistencias</span>
+            <span class="circle-sub-meta">4 ramos con asistencia</span>
+          </button>
+        </div>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="agregar">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+            </div>
+            <span class="circle-label">Importar Ramo</span>
+            <span class="circle-sub-meta">Captura o PDF</span>
+          </button>
+        </div>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="agregar">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+            </div>
+            <span class="circle-label">Crear Ramo Manual</span>
+            <span class="circle-sub-meta">Desde cero</span>
+          </button>
+        </div>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="cuenta">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            </div>
+            <span class="circle-label">Mi Cuenta</span>
+            <span class="circle-sub-meta">Sesión y respaldo</span>
+          </button>
+        </div>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="cuenta">
+            <div class="circle-icon-wrap">
+              <span class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+            </div>
+            <span class="circle-label">Respaldo de Datos</span>
+            <span class="circle-sub-meta">Exportar o importar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 · Promedios -->
+<section class="preview-section" id="promedios">
+  <h2>2 · Lista de ramos (Promedios)</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Promedios y Notas</h2>
+          <div class="section-nav-sub">Selecciona un ramo para revisar sus notas</div>
+        </div>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm" data-action="toggle-delete-promedios">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Editar lista
+          </button>
+          <button type="button" class="btn btn-red btn-sm" data-nav="agregar">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Agregar Ramo
+          </button>
+        </div>
+      </div>
+
+      <div class="ramo-list" data-list="promedios">
+        <div class="ramo-tile is-ok">
+          <button type="button" class="ramo-tile-main">
+            <span class="ramo-grade grade-pass">5.8</span>
+            <span class="ramo-tile-body">
+              <span class="ramo-tile-name">Cálculo II</span>
+              <span class="ramo-tile-meta">78% evaluado · Necesitas 4.2</span>
+              <span class="ramo-progress is-ok" style="--pct:78%"><span></span></span>
+              <span class="ramo-tile-badges">
+                <span class="badge badge-ok">100%</span>
+                <span class="badge badge-neutral">Oficial: 5.7</span>
+              </span>
+              <span class="ramo-room">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-7h6v7"/><circle cx="15" cy="11" r="1"/></svg>
+                Sala 802
+              </span>
+            </span>
+            <svg class="ramo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div class="ramo-tile is-danger">
+          <button type="button" class="ramo-tile-main">
+            <span class="ramo-grade grade-fail">3.2</span>
+            <span class="ramo-tile-body">
+              <span class="ramo-tile-name">Álgebra Lineal</span>
+              <span class="ramo-tile-meta">62% evaluado · Reprobado (unidad exigible)</span>
+              <span class="ramo-progress is-fail" style="--pct:62%"><span></span></span>
+              <span class="ramo-tile-badges">
+                <span class="badge badge-danger">Exigible</span>
+              </span>
+            </span>
+            <svg class="ramo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div class="ramo-tile">
+          <button type="button" class="ramo-tile-main">
+            <span class="ramo-grade">—</span>
+            <span class="ramo-tile-body">
+              <span class="ramo-tile-name">Psicología Comunitaria</span>
+              <span class="ramo-tile-meta">45% evaluado · Necesitas 4.6</span>
+              <span class="ramo-progress" style="--pct:45%"><span></span></span>
+              <span class="ramo-tile-badges">
+                <span class="badge badge-neutral">Sin oficial</span>
+              </span>
+              <span class="ramo-room">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-7h6v7"/><circle cx="15" cy="11" r="1"/></svg>
+                Sala 999
+              </span>
+            </span>
+            <svg class="ramo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="phone-note">Con 0 ramos, la lista se reemplaza por el estado vacío:</div>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="empty-state">
+        <div class="empty-state-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        </div>
+        <h3 class="empty-state-title">Aún no tienes ramos</h3>
+        <p class="empty-state-text">Importa una captura o crea tu primer ramo.</p>
+        <button type="button" class="btn btn-red btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Agregar Ramo
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 · Asistencias -->
+<section class="preview-section" id="asistencias">
+  <h2>3 · Lista de asistencias</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Control de Asistencias</h2>
+          <div class="section-nav-sub">Ramos con asistencia exigible</div>
+        </div>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Editar lista
+          </button>
+        </div>
+      </div>
+
+      <div class="list-tools">
+        <label class="tool-pill" for="att-screenshot-input">
+          <span class="icon-box icon-box--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+          Subir captura o PDF
+          <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
+        </label>
+        <button type="button" class="tool-pill">
+          <span class="icon-box icon-box--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="14" y2="15"/></svg></span>
+          Pegar Texto
+        </button>
+      </div>
+
+      <div class="ramo-list">
+        <div class="ramo-tile ramo-tile--att is-ok">
+          <button type="button" class="ramo-tile-main">
+            <span class="ramo-grade grade-pass">85%</span>
+            <span class="ramo-tile-body">
+              <span class="ramo-tile-name">Cálculo II</span>
+              <span class="ramo-tile-meta">17/20 sesiones · Mínimo 80%</span>
+              <span class="ramo-progress is-att" style="--pct:85%"><span></span></span>
+              <span class="ramo-tile-badges">
+                <span class="badge badge-ok">Al día</span>
+              </span>
+              <span class="ramo-room">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-7h6v7"/><circle cx="15" cy="11" r="1"/></svg>
+                Sala 802
+              </span>
+            </span>
+            <svg class="ramo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <div class="ramo-tile ramo-tile--att is-danger">
+          <button type="button" class="ramo-tile-main">
+            <span class="ramo-grade grade-fail">74%</span>
+            <span class="ramo-tile-body">
+              <span class="ramo-tile-name">Fundamentos de Psicoterapia</span>
+              <span class="ramo-tile-meta">14/19 sesiones · Debes asistir 4 seguidas</span>
+              <span class="ramo-progress is-att" style="--pct:74%"><span></span></span>
+              <span class="ramo-tile-badges">
+                <span class="badge badge-danger">En riesgo</span>
+              </span>
+            </span>
+            <svg class="ramo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · Agregar Ramo -->
+<section class="preview-section" id="agregar">
+  <h2>4 · Agregar Ramo</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Agregar o Importar Ramo</h2>
+          <div class="section-nav-sub">Elige cómo quieres cargar tus datos</div>
+        </div>
+      </div>
+
+      <div class="segmented import-segmented" role="tablist" aria-label="Método de importación">
+        <button type="button" class="segmented-btn active" role="tab" aria-selected="true">Captura / PDF</button>
+        <button type="button" class="segmented-btn" role="tab" aria-selected="false">Pegar texto</button>
+      </div>
+
+      <div class="import-actions-grid">
+        <label class="upload-tile upload-tile--primary" for="screenshot-file-input">
+          <span class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+          <span class="upload-title">Subir captura o PDF</span>
+          <span class="upload-sub">Fotos, archivos o PDF de la intranet</span>
+          <input type="file" id="screenshot-file-input" accept="image/*,application/pdf" hidden />
+        </label>
+        <button type="button" class="upload-tile" data-action="paste-clipboard">
+          <span class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="14" y2="15"/></svg></span>
+          <span class="upload-title">Pegar texto copiado</span>
+          <span class="upload-sub">Desde el portapapeles</span>
+        </button>
+      </div>
+      <p class="import-hint">La imagen se procesa en tu dispositivo. Revisa la vista previa antes de guardar.</p>
+      <p class="import-hint">¿Solo necesitas actualizar el horario? Ve a Asistencia y elige Importar horario (PDF).</p>
+    </div>
+  </div>
+
+  <div class="phone-note">Pestaña «Pegar texto» activa. Sin formulario manual:</div>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="segmented import-segmented" role="tablist" aria-label="Método de importación">
+        <button type="button" class="segmented-btn" role="tab" aria-selected="false">Captura / PDF</button>
+        <button type="button" class="segmented-btn active" role="tab" aria-selected="true">Pegar texto</button>
+      </div>
+
+      <div class="paste-panel">
+        <label class="field-label" for="import-textarea">Texto de la intranet</label>
+        <textarea
+          id="import-textarea"
+          class="paste-textarea"
+          placeholder="Pega las filas de la intranet:&#10;Informe 25%&#10;Laboratorio 10% 6.5&#10;Presentación 35%"
+        ></textarea>
+        <div class="sample-actions">
+          <button type="button" class="btn btn-sm">Ejemplo 1</button>
+          <button type="button" class="btn btn-sm">Ejemplo 2</button>
+        </div>
+      </div>
+      <p class="import-hint">El texto se analiza automáticamente. Revisa la vista previa antes de guardar.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · Detalle de asistencia -->
+<section class="preview-section" id="att-detalle">
+  <h2>5 · Asistencia: importar horario o configurar simple</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <button type="button" class="btn btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Volver
+        </button>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>
+            Ver notas
+          </button>
+        </div>
+      </div>
+
+      <h2 class="course-detail-title">Fundamentos de Psicoterapia I</h2>
+
+      <div class="course-kpi-row att-summary">
+        <div class="kpi-item">
+          <span class="kpi-label">Asistencia actual</span>
+          <span class="kpi-val" style="color:var(--ok)">85%</span>
+          <span class="kpi-note">17 de 20 sesiones</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Estado</span>
+          <span class="kpi-val" style="color:var(--ok)">Al día</span>
+          <span class="kpi-note">Mínimo 80%</span>
+        </div>
+      </div>
+
+      <div class="attendance-box att-card is-ok">
+        <div class="att-head">
+          <div>
+            <div class="att-title">Asistencia exigible</div>
+            <div class="att-sub">Mínimo 80% · sesiones, no horas</div>
+          </div>
+          <span class="badge badge-ok">85%</span>
+        </div>
+
+        <div class="att-progress" style="--pct:85%"><span></span></div>
+
+        <div class="att-setup">
+          <div class="period-card">
+            <div class="period-head">
+              <span class="icon-box icon-box--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+              <div class="period-copy">
+                <span class="period-eyebrow">Período del ramo</span>
+                <span class="period-range">
+                  <span>9 mar 2026</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                  <span>3 jul 2026</span>
+                </span>
+              </div>
+              <span class="badge badge-neutral">17 semanas</span>
+            </div>
+
+            <div class="period-dates">
+              <label class="date-pill">
+                <span>Inicio</span>
+                <input type="date" id="att-start" value="2026-03-09" />
+              </label>
+              <label class="date-pill">
+                <span>Fin</span>
+                <input type="date" id="att-end" value="2026-07-03" />
+              </label>
+            </div>
+
+            <div class="period-result">
+              <strong class="period-result-value" id="att-estimate">≈ 85 clases</strong>
+              <span class="badge badge-neutral" id="att-weekly">5 bloques/semana</span>
+              <span class="period-result-hours" id="att-hours">≈ 85 h</span>
+            </div>
+          </div>
+
+          <label class="import-card" for="schedule-pdf-input">
+            <span class="icon-box icon-box--lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span>
+            <span class="import-copy">
+              <span class="import-title">Importar horario (PDF)</span>
+              <span class="import-sub">Sube el PDF de Utalmático y detectamos días, bloques y sala.</span>
+            </span>
+            <span class="btn btn-red btn-sm import-action">Subir PDF</span>
+            <input type="file" id="schedule-pdf-input" accept="application/pdf,image/*" hidden />
+          </label>
+
+          <div class="detected-card">
+            <div class="detected-head">
+              <span class="detected-title">Detectado en horario_2026.pdf</span>
+              <span class="badge badge-ok">2 ramos</span>
+            </div>
+
+            <div class="detected-row">
+              <input type="checkbox" checked aria-label="Aplicar a Fundamentos de Psicoterapia I" />
+              <span class="detected-copy">
+                <b>Fundamentos de Psicoterapia I</b>
+                <small>Martes 08:30–10:40 · Jueves 08:30–10:40 · Sala 802</small>
+              </span>
+              <button type="button" class="detected-edit">Editar</button>
+            </div>
+
+            <div class="detected-row">
+              <input type="checkbox" checked aria-label="Aplicar a Cálculo II" />
+              <span class="detected-copy">
+                <b>Cálculo II</b>
+                <small>Lunes 08:30–11:50 (3 bloques) · Sala 806</small>
+              </span>
+              <button type="button" class="detected-edit">Editar</button>
+            </div>
+
+            <div class="detected-actions">
+              <span class="detected-count">Se aplicará a 2 ramos</span>
+              <button type="button" class="btn btn-red btn-sm">Aplicar</button>
+            </div>
+          </div>
+          <p class="att-hint">El PDF se procesa en tu dispositivo. Revisa la detección antes de aplicar.</p>
+
+          <div class="current-schedule">
+            <div class="current-head">
+              <span class="current-title">Horario actual</span>
+              <span class="badge badge-neutral">5 bloques/semana</span>
+            </div>
+            <div class="current-row">
+              <span class="current-day">Lunes</span>
+              <div class="tl1a tl1a--compact">
+                <div class="tl1a-track"><span class="tl1a-seg"></span></div>
+                <div class="tl1a-times">
+                  <span class="tl1a-time-group"><span>08:30</span><span>09:30</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="current-row">
+              <span class="current-day">Martes</span>
+              <div class="tl1a tl1a--compact">
+                <div class="tl1a-track">
+                  <span class="tl1a-seg"></span>
+                  <span class="tl1a-gap"><i class="tl1a-dot"></i></span>
+                  <span class="tl1a-seg"></span>
+                </div>
+                <div class="tl1a-times">
+                  <span class="tl1a-time-group"><span>08:30</span><span>09:30</span></span>
+                  <span class="tl1a-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+                  <span class="tl1a-time-group"><span>09:40</span><span>10:40</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="current-row">
+              <span class="current-day">Jueves</span>
+              <div class="tl1a tl1a--compact">
+                <div class="tl1a-track">
+                  <span class="tl1a-seg"></span>
+                  <span class="tl1a-gap"><i class="tl1a-dot"></i></span>
+                  <span class="tl1a-seg"></span>
+                </div>
+                <div class="tl1a-times">
+                  <span class="tl1a-time-group"><span>08:30</span><span>09:30</span></span>
+                  <span class="tl1a-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+                  <span class="tl1a-time-group"><span>09:40</span><span>10:40</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="manual-toggle">
+            <span class="icon-box icon-box--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
+            Configurar manualmente
+            <span class="manual-summary-text">Lun 1 · Mar 2 · Jue 2</span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+
+          <div class="attendance-controls">
+            <button type="button" class="att-btn att-btn-present"><strong>+1</strong><span>Asistí hoy</span></button>
+            <button type="button" class="att-btn att-btn-absent"><strong>+1</strong><span>Falté hoy</span></button>
+          </div>
+
+          <div class="attendance-inputs-row">
+            <label class="att-mini-field">
+              <span>Asistidas</span>
+              <input type="number" inputmode="numeric" min="0" value="17" />
+            </label>
+            <label class="att-mini-field">
+              <span>Realizadas</span>
+              <input type="number" inputmode="numeric" min="0" value="20" />
+            </label>
+          </div>
+
+          <div class="att-basis">
+            <span class="badge badge-ok">Base: realizadas</span>
+            <span>17 de 20 sesiones registradas</span>
+          </div>
+
+          <div class="att-advice is-ok">
+            Cumples el requisito. Puedes faltar a <strong>2 sesiones seguidas</strong> sin bajar del 80%.
+          </div>
+        </div>
+
+        <div class="att-actions">
+          <button type="button" class="btn btn-sm btn-ghost">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+            Desactivar asistencia
+          </button>
+          <button type="button" class="btn btn-sm btn-danger-outline">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            Eliminar ramo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone-note">El flujo principal es importar el PDF. Si el PDF es de escaneo, se usa OCR de respaldo y siempre se revisa la vista previa antes de aplicar.<br />Estado vacío: “Importa tu horario en PDF o configúralo manualmente”.</div>
+
+      <p class="preview-subtitle">Componente horario del día · B1 ultra-minimal</p>
+  <div class="variant-board">
+    <div class="variant-card">
+      <div class="variant-head">
+        <span class="variant-letter">B1a</span>
+        <div>
+          <div class="variant-title">Línea continua con puntos de pausa</div>
+          <div class="variant-sub">La más pura: línea fina y micro-puntos</div>
+        </div>
+        <span class="badge badge-ok">Recomendada</span>
+      </div>
+      <div class="tl-caption">Martes <span>· 3 bloques</span></div>
+      <div class="tl1a">
+        <div class="tl1a-track">
+          <span class="tl1a-seg"></span>
+          <span class="tl1a-gap"><i class="tl1a-dot"></i></span>
+          <span class="tl1a-seg"></span>
+          <span class="tl1a-gap"><i class="tl1a-dot"></i></span>
+          <span class="tl1a-seg"></span>
+        </div>
+        <div class="tl1a-times">
+          <span class="tl1a-time-group"><span>08:30</span><span>09:30</span></span>
+          <span class="tl1a-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+          <span class="tl1a-time-group"><span>09:40</span><span>10:40</span></span>
+          <span class="tl1a-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+          <span class="tl1a-time-group"><span>10:50</span><span>11:50</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="variant-card">
+      <div class="variant-head">
+        <span class="variant-letter">B1b</span>
+        <div>
+          <div class="variant-title">Segmentos finos con pausa tipográfica</div>
+          <div class="variant-sub">Más aire entre bloques, misma altura</div>
+        </div>
+      </div>
+      <div class="tl-caption">Martes <span>· 3 bloques</span></div>
+      <div class="tl1b">
+        <div class="tl1b-track">
+          <span class="tl1b-seg"></span>
+          <span class="tl1b-pause"><i></i><i></i></span>
+          <span class="tl1b-seg"></span>
+          <span class="tl1b-pause"><i></i><i></i></span>
+          <span class="tl1b-seg"></span>
+        </div>
+        <div class="tl1b-times">
+          <span class="tl1b-time">08:30–09:30</span>
+          <span class="tl1b-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10 min</span>
+          <span class="tl1b-time">09:40–10:40</span>
+          <span class="tl1b-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10 min</span>
+          <span class="tl1b-time">10:50–11:50</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="variant-card">
+      <div class="variant-head">
+        <span class="variant-letter">B1c</span>
+        <div>
+          <div class="variant-title">Texto primero, línea de apoyo</div>
+          <div class="variant-sub">Las horas mandan; la línea solo subraya</div>
+        </div>
+      </div>
+      <div class="tl-caption">Martes <span>· 3 bloques</span></div>
+      <div class="tl1c">
+        <div class="tl1c-flow">
+          <div class="tl1c-block">
+            <span class="tl1c-time">08:30–09:30</span>
+            <span class="tl1c-underline"></span>
+          </div>
+          <div class="tl1c-gap" title="Recreo de 10 minutos">·10·</div>
+          <div class="tl1c-block">
+            <span class="tl1c-time">09:40–10:40</span>
+            <span class="tl1c-underline"></span>
+          </div>
+          <div class="tl1c-gap" title="Recreo de 10 minutos">·10·</div>
+          <div class="tl1c-block">
+            <span class="tl1c-time">10:50–11:50</span>
+            <span class="tl1c-underline"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="variant-card">
+      <div class="variant-head">
+        <span class="variant-letter">B1d</span>
+        <div>
+          <div class="variant-title">Ghost / quiet</div>
+          <div class="variant-sub">Apenas un trazo; máxima discreción</div>
+        </div>
+      </div>
+      <div class="tl-caption">Martes <span>· 3 bloques</span></div>
+      <div class="tl1d">
+        <div class="tl1d-row">
+          <div class="tl1d-block">
+            <span class="tl1d-seg"></span>
+            <span class="tl1d-time">08:30–09:30</span>
+          </div>
+          <div class="tl1d-gap">
+            <span class="tl1d-dot"></span>
+            <span class="tl1d-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+          </div>
+          <div class="tl1d-block">
+            <span class="tl1d-seg"></span>
+            <span class="tl1d-time">09:40–10:40</span>
+          </div>
+          <div class="tl1d-gap">
+            <span class="tl1d-dot"></span>
+            <span class="tl1d-break" title="Recreo de 10 minutos" aria-label="Recreo de 10 minutos">10'</span>
+          </div>
+          <div class="tl1d-block">
+            <span class="tl1d-seg"></span>
+            <span class="tl1d-time">10:50–11:50</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="phone-note">B1a se usa en “Horario actual”. B1c si se prioriza lectura; B1d si se busca aún más silencio visual.</div>
+
+<p class="preview-subtitle">Configurar manualmente (abierto)</p>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Horario manual</h2>
+          <div class="section-nav-sub">Un rango por día · recreos automáticos</div>
+        </div>
+        <button type="button" class="btn btn-sm">Cancelar</button>
+      </div>
+
+      <div class="period-card manual-period-card">
+        <div class="period-dates">
+          <label class="date-pill">
+            <span>Inicio</span>
+            <input type="date" id="manual-start" value="2026-03-09" />
+          </label>
+          <label class="date-pill">
+            <span>Fin</span>
+            <input type="date" id="manual-end" value="2026-07-03" />
+          </label>
+        </div>
+        <div class="period-result">
+          <strong class="period-result-value" id="manual-estimate">≈ 85 clases</strong>
+          <span class="badge badge-neutral" id="manual-weekly">5 bloques/semana</span>
+          <span class="period-result-hours">≈ 85 h</span>
+        </div>
+      </div>
+
+      <div class="weekday-chips" role="group" aria-label="Días con clase">
+        <button type="button" class="weekday-chip active" data-day="lun" aria-pressed="true">L</button>
+        <button type="button" class="weekday-chip active" data-day="mar" aria-pressed="true">M</button>
+        <button type="button" class="weekday-chip" data-day="mie" aria-pressed="false">X</button>
+        <button type="button" class="weekday-chip active" data-day="jue" aria-pressed="true">J</button>
+        <button type="button" class="weekday-chip" data-day="vie" aria-pressed="false">V</button>
+      </div>
+
+      <div class="manual-day" data-day="lun">
+        <div class="manual-day-head"><span>Lunes</span><span class="badge badge-neutral">1 bloque</span></div>
+        <div class="manual-range">
+          <label class="time-field"><span>Inicio</span><input type="time" value="08:30" aria-label="Inicio del lunes" /></label>
+          <span class="time-sep">–</span>
+          <label class="time-field"><span>Fin</span><input type="time" value="09:30" aria-label="Fin del lunes" /></label>
+        </div>
+        <button type="button" class="manual-add">+ Otra hora</button>
+      </div>
+
+      <div class="manual-day" data-day="mar">
+        <div class="manual-day-head"><span>Martes</span><span class="badge badge-neutral">2 bloques</span></div>
+        <div class="manual-range">
+          <label class="time-field"><span>Inicio</span><input type="time" value="08:30" aria-label="Inicio del martes" /></label>
+          <span class="time-sep">–</span>
+          <label class="time-field"><span>Fin</span><input type="time" value="10:40" aria-label="Fin del martes" /></label>
+        </div>
+        <span class="manual-break">Recreo 09:30 · automático</span>
+        <button type="button" class="manual-add">+ Otra hora</button>
+      </div>
+
+      <div class="manual-day" data-day="jue">
+        <div class="manual-day-head"><span>Jueves</span><span class="badge badge-neutral">2 bloques</span></div>
+        <div class="manual-range">
+          <label class="time-field"><span>Inicio</span><input type="time" value="08:30" aria-label="Inicio del jueves" /></label>
+          <span class="time-sep">–</span>
+          <label class="time-field"><span>Fin</span><input type="time" value="10:40" aria-label="Fin del jueves" /></label>
+        </div>
+        <span class="manual-break">Recreo 09:30 · automático</span>
+        <button type="button" class="manual-add">+ Otra hora</button>
+      </div>
+
+      <div class="manual-actions">
+        <button type="button" class="btn">Cancelar</button>
+        <button type="button" class="btn btn-red">Guardar horario</button>
+      </div>
+
+      <p class="att-hint">Los recreos se calculan solos con los huecos de 10 min. No hay que agregarlos a mano.</p>
+    </div>
+  </div>
+  <div class="phone-note">Los inputs date muestran el formato local; los valores ISO son 2026-03-09 y 2026-07-03.</div>
+</section>
+
+<!-- 6 · Mi Cuenta -->
+<section class="preview-section" id="cuenta">
+  <h2>6 · Mi Cuenta</h2>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <div>
+          <h2 class="section-nav-title">Mi Cuenta</h2>
+          <div class="section-nav-sub">Sesión, respaldo y datos personales</div>
+        </div>
+        <button type="button" class="btn btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Cerrar sesión
+        </button>
+      </div>
+
+      <div class="account-hero">
+        <div class="account-avatar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <div class="account-hero-copy">
+          <span class="account-eyebrow">Sesión activa</span>
+          <h2 class="account-hero-name">Cuenta Utalca</h2>
+          <span class="account-hero-sub">21.233.***-*</span>
+        </div>
+        <span class="badge badge-warn">Modo demo</span>
+      </div>
+
+      <div class="account-warning">
+        <strong>Modo demo local.</strong> Las cuentas y los ramos se guardan solo en este navegador.
+      </div>
+
+      <section class="account-section is-card">
+        <h3 class="account-section-title">Datos de la cuenta</h3>
+        <div class="account-card account-list">
+          <div class="account-row"><span>RUT</span><strong>21.233.***-*</strong></div>
+          <div class="account-row"><span>Modo</span><strong>Demo local</strong></div>
+          <div class="account-row"><span>Ramos</span><strong>6</strong></div>
+          <div class="account-row"><span>Versión</span><strong>2.119.0</strong></div>
+        </div>
+      </section>
+
+      <section class="account-section is-card">
+        <h3 class="account-section-title">Apariencia</h3>
+        <div class="segmented theme-options" role="group" aria-label="Tema de la aplicación">
+          <button type="button" class="segmented-btn active">Automático</button>
+          <button type="button" class="segmented-btn">Claro</button>
+          <button type="button" class="segmented-btn">Oscuro</button>
+        </div>
+        <p class="account-help">Automático sigue el modo claro u oscuro del dispositivo.</p>
+      </section>
+
+      <section class="account-section is-card">
+        <h3 class="account-section-title">Respaldo</h3>
+
+        <div class="account-restore-card">
+          <div>
+            <strong>Hay una copia local de 8 ramos</strong>
+            <span>Guardada el 4/12/2026, 10:32</span>
+          </div>
+          <button type="button" class="btn btn-sm">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/><polyline points="12 7 12 12 15 14"/></svg>
+            Restaurar
+          </button>
+        </div>
+
+        <div class="account-actions">
+          <button type="button" class="account-action-tile">
+            <span class="account-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+            <span><b>Exportar respaldo</b><small>Archivo JSON</small></span>
+          </button>
+          <label class="account-action-tile" for="import-json-input">
+            <span class="account-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+            <span><b>Importar respaldo</b><small>Desde un archivo JSON</small></span>
+            <input type="file" id="import-json-input" accept="application/json,.json" hidden />
+          </label>
+          <button type="button" class="account-action-tile">
+            <span class="account-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="14" y2="15"/></svg></span>
+            <span><b>Pegar respaldo</b><small>Desde el portapapeles</small></span>
+          </button>
+          <button type="button" class="account-action-tile">
+            <span class="account-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span>
+            <span><b>Recargar desde la nube</b><small>Sincronizar cambios</small></span>
+          </button>
+        </div>
+
+        <p class="account-help">El respaldo JSON incluye todos tus ramos y notas. Guárdalo antes de cambiar de dispositivo.</p>
+      </section>
+
+      <div class="account-danger-zone">
+        <button type="button" class="btn btn-danger-outline btn-block">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+          Borrar todos mis ramos
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · Ramo completo en contexto -->
+<section class="preview-section" id="ramo-inferior">
+  <h2>7 · Ramo completo en contexto (piezas existentes reestilizadas)</h2>
+  <p class="preview-intro">
+    Estas piezas ya existen en la vista de un ramo: footer de unidad, caja Acumulativa,
+    acciones globales y FAB. Aquí se muestran dentro de la vista completa, en lectura y en edición,
+    para comprobar que el reestilizado convive con las tarjetas de evaluación y las sub-notas.
+  </p>
+
+  <p class="preview-subtitle">Vista de lectura</p>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <button type="button" class="btn btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Volver
+        </button>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Asistencia
+          </button>
+          <button type="button" class="btn btn-sm btn-red">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Editar
+          </button>
+        </div>
+      </div>
+
+      <h2 class="course-detail-title">Fundamentos de Psicoterapia I</h2>
+<div class="course-room">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-7h6v7"/><circle cx="15" cy="11" r="1"/></svg>
+  <span>Sala 802</span>
+</div>
+
+      <div class="course-kpi-row">
+        <div class="kpi-item">
+          <span class="kpi-label">Nota actual</span>
+          <span class="kpi-val" style="color:var(--ok)">5.8</span>
+          <span class="kpi-note">Meta 3.95 · 70% evaluado</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Nota necesaria</span>
+          <span class="kpi-val" style="color:var(--ok)">3.2</span>
+          <span class="kpi-note">En el 30% pendiente</span>
+        </div>
+      </div>
+
+      <div class="ro-unit">
+        <div class="ro-unit-head">
+          <div class="ro-unit-title-row">
+            <span>Módulo I: Investigación</span>
+            <span class="ro-unit-weight">Peso: 50%</span>
+          </div>
+          <div class="ro-unit-badges">
+            <span class="badge badge-ok">100%</span>
+            <span class="badge badge-neutral">Exigible ≥ 3.95</span>
+            <span>Ponderado: <strong>29.0</strong></span>
+          </div>
+        </div>
+
+        <div class="ro-cards">
+          <div class="ro-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ro-eval-name">Informe de investigación</div>
+                <div class="ro-eval-date">12 abr</div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat"><small>Peso</small><b>50%</b></div>
+              <div class="ro-stat pass"><small>Nota</small><b>6.0</b></div>
+            </div>
+          </div>
+
+          <div class="ro-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ro-eval-name">Presentación</div>
+                <div class="ro-eval-date">26 abr</div>
+              </div>
+              <button type="button" class="ro-plus" aria-label="Ocultar sub-notas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat"><small>Peso</small><b>50%</b></div>
+              <div class="ro-stat pass"><small>Nota</small><b>5.7</b></div>
+            </div>
+            <div class="ro-subnotes">
+              <div class="ro-subrow">
+                <span class="ro-subname">Avance 1</span>
+                <span class="ro-subpct">16.7%</span>
+                <span class="ro-subgrade grade-pass">6.2</span>
+                <span></span>
+              </div>
+              <div class="ro-subrow">
+                <span class="ro-subname">Avance 2</span>
+                <span class="ro-subpct">16.7%</span>
+                <span class="ro-subgrade grade-pass">5.6</span>
+                <span></span>
+              </div>
+              <div class="ro-subrow">
+                <span class="ro-subname">Avance 3</span>
+                <span class="ro-subpct">16.6%</span>
+                <span class="ro-subgrade grade-pass">5.3</span>
+                <span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ro-unit-footer is-read">
+          <div class="ro-unit-actions">
+            <button type="button" class="ro-unit-action ro-unit-action--accent">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Evaluación
+            </button>
+            <button type="button" class="ro-unit-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></svg>
+              Acciones
+            </button>
+          </div>
+          <span class="ro-unit-foot-meta">Peso: 50%</span>
+        </div>
+      </div>
+
+      <div class="ro-unit">
+        <div class="ro-unit-head">
+          <div class="ro-unit-title-row">
+            <span>Módulo II: Clínica</span>
+            <span class="ro-unit-weight">Peso: 50%</span>
+          </div>
+          <div class="ro-unit-badges">
+            <span class="badge badge-ok">100%</span>
+            <span class="badge badge-neutral">Exigible ≥ 3.95</span>
+            <span>Ponderado: <strong>16.5</strong></span>
+          </div>
+        </div>
+
+        <div class="ro-cards">
+          <div class="ro-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ro-eval-name">Examen final</div>
+                <div class="ro-eval-date">10 jul</div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat"><small>Peso</small><b>60%</b></div>
+              <div class="ro-stat"><small>Nota</small><b>—</b></div>
+            </div>
+          </div>
+          <div class="ro-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ro-eval-name">Control de lectura</div>
+                <div class="ro-eval-date">22 may</div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat"><small>Peso</small><b>40%</b></div>
+              <div class="ro-stat pass"><small>Nota</small><b>5.5</b></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ro-unit-footer is-read">
+          <div class="ro-unit-actions">
+            <button type="button" class="ro-unit-action ro-unit-action--accent">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Evaluación
+            </button>
+            <button type="button" class="ro-unit-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></svg>
+              Acciones
+            </button>
+          </div>
+          <span class="ro-unit-foot-meta">Peso: 50%</span>
+        </div>
+      </div>
+
+      <div class="acum-box is-active">
+        <div class="acum-head">
+          <span class="acum-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span>
+          <div class="acum-head-copy">
+            <span class="acum-title">Acumulativa opcional</span>
+            <span class="acum-sub">70% presentación + 30% examen</span>
+          </div>
+          <span class="badge badge-neutral">30%</span>
+        </div>
+        <div class="acum-body">
+          <div class="acum-grade-row">
+            <span class="acum-grade-label">Nota examen</span>
+            <span class="grade-ro grade-pass">5.5</span>
+          </div>
+          <p class="acum-msg">Con la presentación en <strong>5.8</strong>, la Acumulativa te deja en <strong>5.7</strong> final.</p>
+        </div>
+      </div>
+
+      <div class="course-tools">
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          Unidad
+        </button>
+        <button type="button" class="course-tool is-active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+          Acumulativa
+        </button>
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Asistencia
+        </button>
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          Mínimo 3.95
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <p class="preview-subtitle">Vista de edición</p>
+  <div class="phone">
+    <div class="phone-body">
+      <div class="section-nav-header">
+        <button type="button" class="btn btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Volver
+        </button>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Asistencia
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost" style="color:var(--danger);">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            Eliminar
+          </button>
+        </div>
+      </div>
+
+      <h2 class="course-detail-title">Fundamentos de Psicoterapia I</h2>
+<label class="course-room is-editing">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-7h6v7"/><circle cx="15" cy="11" r="1"/></svg>
+  <span>Sala</span>
+  <input class="course-room-input" type="text" value="802" aria-label="Sala del ramo" />
+</label>
+
+      <div class="course-kpi-row">
+        <div class="kpi-item">
+          <span class="kpi-label">Nota actual</span>
+          <span class="kpi-val" style="color:var(--ok)">5.8</span>
+          <span class="kpi-note">Meta 3.95 · 70% evaluado</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Nota necesaria</span>
+          <span class="kpi-val" style="color:var(--ok)">3.2</span>
+          <span class="kpi-note">En el 30% pendiente</span>
+        </div>
+      </div>
+
+      <div class="ro-unit">
+        <div class="ro-unit-head">
+          <div class="ro-unit-title-row">
+            <div class="unit-title-edit ed-unit-title" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de la unidad">Módulo I: Investigación</div>
+            <span class="unit-weight-box">Peso: <input class="unit-weight-input" type="text" value="50" inputmode="decimal" />%</span>
+          </div>
+          <div class="ro-unit-badges">
+            <span class="badge badge-ok">100%</span>
+            <span class="badge badge-neutral">Exigible ≥ 3.95</span>
+            <span>Ponderado: <strong>29.0</strong></span>
+          </div>
+        </div>
+
+        <div class="ro-cards ed-cards">
+          <div class="ro-eval-card ed-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ed-name-row">
+                  <div class="ro-eval-name ed-eval-name" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de evaluación">Informe de investigación</div>
+                  <span class="ed-pencil" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                </div>
+                <div class="ro-eval-date">12 abr</div>
+                <div class="eval-meta"><span>(25% del ramo)</span><span style="color:var(--text-soft);font-weight:600;">+6.0</span></div>
+              </div>
+              <button type="button" class="ro-plus ed-menu-btn" aria-label="Acciones de la evaluación">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></svg>
+              </button>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat">
+                <small>Peso</small>
+                <span class="ed-input-wrap"><input class="ed-input ed-weight-input" type="text" value="50" inputmode="decimal" aria-label="Porcentaje" /><span>%</span></span>
+              </div>
+              <div class="ro-stat pass">
+                <small>Nota</small>
+                <input class="ed-input ed-grade-input grade-pass" type="text" value="6.0" inputmode="decimal" aria-label="Nota" />
+              </div>
+            </div>
+            <div class="ed-menu">
+              <div class="ed-menu-label">Acciones de la evaluación</div>
+              <div class="ed-menu-grid">
+                <button type="button" class="ed-menu-tile">
+                  <span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></span>
+                  <span>Subdividir %</span>
+                </button>
+                <button type="button" class="ed-menu-tile danger">
+                  <span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></span>
+                  <span>Borrar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ro-eval-card ed-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ed-name-row">
+                  <div class="ro-eval-name ed-eval-name" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de evaluación">Presentación</div>
+                  <span class="ed-pencil" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                </div>
+                <div class="ro-eval-date">26 abr</div>
+                <div class="eval-meta"><span class="badge badge-neutral">3 sub-notas (16.7% c/u)</span><span style="color:var(--text-soft);font-weight:600;">+5.7</span></div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat">
+                <small>Peso</small>
+                <span class="ed-input-wrap"><input class="ed-input ed-weight-input" type="text" value="50" inputmode="decimal" aria-label="Porcentaje" /><span>%</span></span>
+              </div>
+              <div class="ro-stat pass"><small>Nota</small><b>5.7</b></div>
+            </div>
+            <div class="sub-evals-container">
+              <div class="sub-eval-row">
+                <div class="sub-eval-left">
+                  <span class="sub-eval-branch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                  <div class="sub-eval-name-input" contenteditable="true" spellcheck="false" role="textbox">Avance 1</div>
+                  <span class="sub-eval-meta">(16.7%) <span style="color:var(--text-soft);font-weight:600;">+3.1</span></span>
+                </div>
+                <div class="sub-eval-right">
+                  <input class="grade-input sub-grade-input grade-pass" type="text" value="6.2" inputmode="decimal" aria-label="Nota de Avance 1" />
+                  <button type="button" class="sub-eval-del-btn" aria-label="Eliminar sub-nota">
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="sub-eval-row">
+                <div class="sub-eval-left">
+                  <span class="sub-eval-branch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                  <div class="sub-eval-name-input" contenteditable="true" spellcheck="false" role="textbox">Avance 2</div>
+                  <span class="sub-eval-meta">(16.7%) <span style="color:var(--text-soft);font-weight:600;">+2.8</span></span>
+                </div>
+                <div class="sub-eval-right">
+                  <input class="grade-input sub-grade-input grade-pass" type="text" value="5.6" inputmode="decimal" aria-label="Nota de Avance 2" />
+                  <button type="button" class="sub-eval-del-btn" aria-label="Eliminar sub-nota">
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="sub-eval-row">
+                <div class="sub-eval-left">
+                  <span class="sub-eval-branch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                  <div class="sub-eval-name-input" contenteditable="true" spellcheck="false" role="textbox">Avance 3</div>
+                  <span class="sub-eval-meta">(16.6%) <span style="color:var(--text-soft);font-weight:600;">+2.7</span></span>
+                </div>
+                <div class="sub-eval-right">
+                  <input class="grade-input sub-grade-input grade-pass" type="text" value="5.3" inputmode="decimal" aria-label="Nota de Avance 3" />
+                  <button type="button" class="sub-eval-del-btn" aria-label="Eliminar sub-nota">
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ro-unit-footer">
+          <button type="button" class="btn btn-sm ro-unit-add">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Evaluación
+          </button>
+          <button type="button" class="ro-unit-action ro-unit-action--danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            Eliminar Unidad
+          </button>
+        </div>
+      </div>
+
+      <div class="ro-unit">
+        <div class="ro-unit-head">
+          <div class="ro-unit-title-row">
+            <div class="unit-title-edit ed-unit-title" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de la unidad">Módulo II: Clínica</div>
+            <span class="unit-weight-box">Peso: <input class="unit-weight-input" type="text" value="50" inputmode="decimal" />%</span>
+          </div>
+          <div class="ro-unit-badges">
+            <span class="badge badge-ok">100%</span>
+            <span class="badge badge-neutral">Exigible ≥ 3.95</span>
+            <span>Ponderado: <strong>16.5</strong></span>
+          </div>
+        </div>
+
+        <div class="ro-cards ed-cards">
+          <div class="ro-eval-card ed-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ed-name-row">
+                  <div class="ro-eval-name ed-eval-name" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de evaluación">Examen final</div>
+                  <span class="ed-pencil" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                </div>
+                <div class="ro-eval-date">10 jul</div>
+                <div class="eval-meta"><span>(30% del ramo)</span><span class="badge badge-warn">Pendiente</span></div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat">
+                <small>Peso</small>
+                <span class="ed-input-wrap"><input class="ed-input ed-weight-input" type="text" value="60" inputmode="decimal" aria-label="Porcentaje" /><span>%</span></span>
+              </div>
+              <div class="ro-stat"><small>Nota</small><input class="ed-input ed-grade-input" type="text" placeholder="—" inputmode="decimal" aria-label="Nota" /></div>
+            </div>
+          </div>
+
+          <div class="ro-eval-card ed-eval-card">
+            <div class="ro-eval-top">
+              <div class="ro-eval-title">
+                <div class="ed-name-row">
+                  <div class="ro-eval-name ed-eval-name" contenteditable="true" spellcheck="false" role="textbox" aria-label="Nombre de evaluación">Control de lectura</div>
+                  <span class="ed-pencil" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                </div>
+                <div class="ro-eval-date">22 may</div>
+                <div class="eval-meta"><span>(20% del ramo)</span><span style="color:var(--text-soft);font-weight:600;">+5.5</span></div>
+              </div>
+            </div>
+            <div class="ro-stats">
+              <div class="ro-stat">
+                <small>Peso</small>
+                <span class="ed-input-wrap"><input class="ed-input ed-weight-input" type="text" value="40" inputmode="decimal" aria-label="Porcentaje" /><span>%</span></span>
+              </div>
+              <div class="ro-stat pass"><small>Nota</small><input class="ed-input ed-grade-input grade-pass" type="text" value="5.5" inputmode="decimal" aria-label="Nota" /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ro-unit-footer">
+          <button type="button" class="btn btn-sm ro-unit-add">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Evaluación
+          </button>
+          <button type="button" class="ro-unit-action ro-unit-action--danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            Eliminar Unidad
+          </button>
+        </div>
+      </div>
+
+      <div class="acum-box is-active">
+        <div class="acum-head">
+          <span class="acum-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span>
+          <div class="acum-head-copy">
+            <span class="acum-title">Acumulativa opcional</span>
+            <span class="acum-sub">70% presentación + 30% examen</span>
+          </div>
+          <span class="badge badge-neutral">30%</span>
+        </div>
+        <div class="acum-body">
+          <div class="acum-grade-row">
+            <span class="acum-grade-label">Nota examen</span>
+            <span class="ed-input-wrap">
+              <input class="ed-input" type="text" inputmode="decimal" value="5.5" aria-label="Nota de la Acumulativa" />
+            </span>
+          </div>
+          <p class="acum-msg">Con la presentación en <strong>5.8</strong>, la Acumulativa te deja en <strong>5.7</strong> final.</p>
+        </div>
+      </div>
+
+      <div class="course-tools">
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          Unidad
+        </button>
+        <button type="button" class="course-tool is-active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+          Acumulativa
+        </button>
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Asistencia
+        </button>
+        <button type="button" class="course-tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          Mínimo 3.95
+        </button>
+      </div>
+
+      <div class="demo-fab">
+        <button type="button" class="ed-done-fab">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          Listo
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="phone-note">Las piezas de footer, Acumulativa y acciones globales están en su lugar real; no se agregaron funciones nuevas.</div>
+</section>
+
+<script>
+  const root = document.documentElement;
+  document.getElementById('theme-dark').addEventListener('click', () => {
+    root.dataset.theme = 'dark';
+    root.style.colorScheme = 'dark';
+  });
+  document.getElementById('theme-light').addEventListener('click', () => {
+    delete root.dataset.theme;
+    root.style.colorScheme = 'light';
+  });
+
+  /* Cálculo de ejemplo: fechas + días + rangos manuales (60 min por bloque). */
+  (() => {
+    const start = document.getElementById('att-start');
+    const end = document.getElementById('att-end');
+    const chips = Array.from(document.querySelectorAll('.weekday-chip'));
+    const estimateEl = document.getElementById('att-estimate');
+    const weeklyEl = document.getElementById('att-weekly');
+    const hoursEl = document.getElementById('att-hours');
+    const manualEstimateEl = document.getElementById('manual-estimate');
+    const manualWeeklyEl = document.getElementById('manual-weekly');
+    const DAY = 24 * 60 * 60 * 1000;
+    const keys = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
+
+    const parseDate = (value) => {
+      if (!value) return null;
+      const [y, m, d] = value.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
+    };
+    const parseTime = (value) => {
+      const [h, m] = value.split(':').map(Number);
+      return h * 60 + m;
+    };
+    const readDay = (key) => {
+      const card = document.querySelector('.manual-day[data-day="' + key + '"]');
+      if (!card) return [];
+      return Array.from(card.querySelectorAll('.manual-range')).map((range) => {
+        const inputs = range.querySelectorAll('input[type="time"]');
+        const from = inputs[0] ? inputs[0].value : '';
+        const to = inputs[1] ? inputs[1].value : '';
+        if (!from || !to) return null;
+        const minutes = Math.max(0, parseTime(to) - parseTime(from));
+        const blocks = Math.max(1, Math.round(minutes / 60));
+        return { minutes: blocks * 60, blocks };
+      }).filter(Boolean);
+    };
+    const formatHours = (minutes) => {
+      const hours = minutes / 60;
+      return Number.isInteger(hours) ? String(hours) : hours.toFixed(1).replace('.', ',');
+    };
+    const compute = () => {
+      const active = chips.filter((chip) => chip.classList.contains('active')).map((chip) => chip.dataset.day);
+      const from = parseDate(start.value);
+      const to = parseDate(end.value);
+      if (from === null || to === null || to < from || active.length === 0) {
+        estimateEl.textContent = '—';
+        weeklyEl.textContent = '0 bloques/semana';
+        hoursEl.textContent = 'Sin horario configurado';
+        if (manualEstimateEl) manualEstimateEl.textContent = '—';
+        if (manualWeeklyEl) manualWeeklyEl.textContent = '0 bloques/semana';
+        return;
+      }
+      let classes = 0;
+      let minutes = 0;
+      for (let t = from; t <= to; t += DAY) {
+        const index = (new Date(t).getUTCDay() + 6) % 7;
+        const key = keys[index];
+        if (!active.includes(key)) continue;
+        for (const range of readDay(key)) {
+          classes += range.blocks;
+          minutes += range.minutes;
+        }
+      }
+      const weekly = active.reduce((total, key) => total + readDay(key).reduce((n, range) => n + range.blocks, 0), 0);
+      const textClasses = '≈ ' + classes + ' clases';
+      const textWeekly = weekly + (weekly === 1 ? ' bloque/semana' : ' bloques/semana');
+      estimateEl.textContent = textClasses;
+      weeklyEl.textContent = textWeekly;
+      hoursEl.textContent = '≈ ' + formatHours(minutes) + ' h';
+      if (manualEstimateEl) manualEstimateEl.textContent = textClasses;
+      if (manualWeeklyEl) manualWeeklyEl.textContent = textWeekly;
+    };
+
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chip.classList.toggle('active');
+        chip.setAttribute('aria-pressed', String(chip.classList.contains('active')));
+        const card = document.querySelector('.manual-day[data-day="' + chip.dataset.day + '"]');
+        if (card) card.hidden = !chip.classList.contains('active');
+        compute();
+      });
+    });
+    document.querySelectorAll('.manual-range input[type="time"], #att-start, #att-end').forEach((input) => {
+      input.addEventListener('input', compute);
+    });
+    compute();
+  })();
+</script>
+</body>
+</html>

@@ -19,7 +19,14 @@ const {
   simulatedGradeCount,
   courseWithSimulatedGrades,
   unitHasSimulatedGrades,
-  isPlaceholderUnit
+  isPlaceholderUnit,
+  parseTimeToMinutes,
+  minutesToTime,
+  normalizeSchedule,
+  mergeRangesForDisplay,
+  estimateScheduleTotals,
+  parseSchedulePdfRows,
+  SCHEDULE_DAYS
 } = require('./app.js');
 const {
   normalizeRut,
@@ -358,4 +365,206 @@ assert.strictEqual(
   false
 );
 
-console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas y simulaciones pasaron con éxito.');
+// 13. Horario semanal: horas, estimación y unión de bloques
+assert.strictEqual(parseTimeToMinutes('08:30'), 510);
+assert.strictEqual(parseTimeToMinutes('09:40'), 580);
+assert.strictEqual(parseTimeToMinutes('bad'), null);
+assert.strictEqual(minutesToTime(510), '08:30');
+assert.strictEqual(minutesToTime(580), '09:40');
+
+const schedMyJ = normalizeSchedule({
+  lun: [{ start: '08:30', end: '09:30' }],
+  mar: [
+    { start: '08:30', end: '09:30' },
+    { start: '09:40', end: '10:40' }
+  ],
+  jue: [
+    { start: '08:30', end: '09:30' },
+    { start: '09:40', end: '10:40' }
+  ],
+  sab: [{ start: '09:00', end: '10:00' }] // sábado no es día válido → se ignora
+});
+assert.deepStrictEqual(Object.keys(schedMyJ), ['lun', 'mar', 'jue']);
+assert.strictEqual(schedMyJ.mar[1].start, 580);
+
+// Marzo 2026-03-09 (lunes) a 2026-07-03 (viernes):
+// Lunes 1 bloque (17 lunes) + M y J con 2 bloques (17+17) → 17 + 68 = 85 clases
+const est68 = estimateScheduleTotals('2026-03-09', '2026-07-03', schedMyJ);
+assert.strictEqual(est68.total, 85);
+assert.strictEqual(est68.blocksPerWeek, 5);
+
+// Solo M y J con 2 bloques → 68 clases (ejemplo documentado)
+const schedMyJSolo = { mar: schedMyJ.mar, jue: schedMyJ.jue };
+const estSolo = estimateScheduleTotals('2026-03-09', '2026-07-03', schedMyJSolo);
+assert.strictEqual(estSolo.total, 68);
+assert.strictEqual(estSolo.blocksPerWeek, 4);
+
+const estInvalid = estimateScheduleTotals('2026-07-03', '2026-03-09', schedMyJ);
+assert.strictEqual(estInvalid.valid, false);
+assert.strictEqual(estInvalid.total, 0);
+
+// Unión de bloques consecutivos con recreos
+const merged = mergeRangesForDisplay([
+  { start: '08:30', end: '09:30' },
+  { start: '09:40', end: '10:40' },
+  { start: '10:50', end: '11:50' }
+]);
+assert.strictEqual(merged.length, 1);
+assert.strictEqual(merged[0].blocks, 3);
+assert.strictEqual(merged[0].recreos.length, 2);
+assert.strictEqual(minutesToTime(merged[0].recreos[0].start), '09:30');
+assert.strictEqual(minutesToTime(merged[0].recreos[1].end), '10:50');
+
+// Bloques con hueco grande NO se unen
+const separated = mergeRangesForDisplay([
+  { start: '08:30', end: '09:30' },
+  { start: '14:20', end: '15:20' }
+]);
+assert.strictEqual(separated.length, 2);
+
+// computeAttendanceStats con horario: usa la estimación para el total semestral
+const attWithSchedule = computeAttendanceStats({
+  enabled: true,
+  minPct: 80,
+  attended: 8,
+  held: 10,
+  startDate: '2026-03-09',
+  endDate: '2026-07-03',
+  schedule: schedMyJ
+});
+assert.strictEqual(attWithSchedule.estTotal, 85);
+assert.strictEqual(attWithSchedule.totalEstimated, 85);
+assert.strictEqual(attWithSchedule.blocksPerWeek, 5);
+assert.strictEqual(attWithSchedule.maxAbsencesSemester, 17); // 85 * 0.20
+
+// 14. Parser del PDF de horario (fixture con coordenadas, estilo Utalmático)
+function row(...items) {
+  return { y: items[0]?.y ?? 0, items: items.map(([x, str]) => ({ x, str })) };
+}
+const header = row(
+  [10, '#'],
+  [40, 'HORARIO'],
+  [90, 'LUNES'],
+  [180, 'MARTES'],
+  [270, 'MIÉRCOLES'],
+  [360, 'JUEVES'],
+  [450, 'VIERNES'],
+  [540, 'SÁBADO']
+);
+const block1 = row(
+  [10, '1'],
+  [40, '08:30 - 09:30'],
+  [90, 'TECNICAS DE'],
+  [180, 'DANIEL EDMUNDO EDUARDO']
+);
+const block1b = row(
+  [90, 'INTERVENCION'],
+  [90, 'GRUPAL'],
+  [180, 'PSICOPATOLOGIA'],
+  [180, 'DE ADULTOS'],
+  [270, 'MODULO I DE INTEGRACION DE']
+);
+const block1c = row(
+  [90, 'CATEDRA | A | 3441C227'],
+  [180, 'CATEDRA | A | 3441C323'],
+  [270, 'COMPETENCIAS'],
+  [360, 'PSICOLOGIA DEL']
+);
+const block1d = row(
+  [90, '802 | SEMESTRAL'],
+  [180, '806 | SEMESTRAL'],
+  [270, 'CATEDRA | A | 3441C327'],
+  [360, 'TRABAJO Y LAS']
+);
+const block1e = row(
+  [270, '818 | SEMESTRAL'],
+  [360, 'CATEDRA | A | 3441C321']
+);
+const block2 = row(
+  [10, '2'],
+  [40, '09:40 - 10:40'],
+  [90, 'TECNICAS DE'],
+  [180, 'DANIEL EDMUNDO EDUARDO']
+);
+const block2b = row(
+  [90, 'CATEDRA | A | 3441C227'],
+  [180, 'CATEDRA | A | 3441C323'],
+  [90, '802 | SEMESTRAL'],
+  [180, '806 | SEMESTRAL']
+);
+const satOnly = row(
+  [10, '3'],
+  [40, '10:50 - 11:50'],
+  [540, 'AYUDANTIA | A | 3441C323'],
+  [540, '999 | SEMESTRAL']
+);
+const parsedSchedule = parseSchedulePdfRows([
+  header,
+  block1, block1b, block1c, block1d, block1e,
+  block2, block2b,
+  satOnly
+]);
+assert.ok(parsedSchedule.length >= 2, 'debe detectar al menos 2 ramos');
+const tecnica = parsedSchedule.find((c) => /intervencion/i.test(c.name));
+assert.ok(tecnica, 'Técnicas de Intervención Grupal debe estar');
+assert.strictEqual(tecnica.room, '802');
+assert.deepStrictEqual(tecnica.days.lun, [['08:30', '09:30'], ['09:40', '10:40']]);
+const adultos = parsedSchedule.find((c) => /adultos/i.test(c.name));
+assert.ok(adultos, 'Psicopatología de Adultos debe estar');
+assert.strictEqual(adultos.room, '806');
+assert.deepStrictEqual(adultos.days.mar, [['08:30', '09:30'], ['09:40', '10:40']]);
+assert.ok(!parsedSchedule.some((c) => /ayudantia/i.test(c.name)), 'ayudantías se ignoran');
+
+// 15. PDF real de Utalmático: bloque y hora en la misma celda, docente en
+// fuente pequeña y sala partida en items ("802", "|", "SEMESTRAL").
+const headerReal = {
+  y: 100,
+  items: [
+    { x: 76, str: 'HORARIO', h: 8.1 },
+    { x: 164, str: 'LUNES', h: 8.1 },
+    { x: 245, str: 'MARTES', h: 8.1 },
+    { x: 332, str: 'MIÉRCOLES', h: 8.1 },
+    { x: 455, str: 'JUEVES', h: 8.1 },
+    { x: 577, str: 'VIERNES', h: 8.1 },
+    { x: 699, str: 'SÁBADO', h: 8.1 }
+  ]
+};
+const realBlock = {
+  y: 0,
+  items: [
+    { x: 58, str: '1', h: 8.1 },
+    { x: 77, str: '08:30 - 09:30', h: 8.1 },
+    { x: 149, str: 'CHICO RAMOS CARLOS', h: 6.5 },
+    { x: 159, str: 'TECNICAS DE', h: 8.1 },
+    { x: 156, str: 'INTERVENCION', h: 8.1 },
+    { x: 236, str: 'DANIEL EDMUNDO', h: 6.5 },
+    { x: 237, str: 'PSICOPATOLOGIA', h: 8.1 },
+    { x: 242, str: 'DE ADULTOS', h: 8.1 },
+    { x: 149, str: 'CATEDRA | A |', h: 6.5 },
+    { x: 149, str: '3441C227', h: 6.5 },
+    { x: 159, str: '802', h: 6.5 },
+    { x: 165, str: '|', h: 6.5 },
+    { x: 175, str: 'SEMESTRAL', h: 6.5 },
+    { x: 236, str: 'CATEDRA | A | 3441C323', h: 6.5 },
+    { x: 246, str: '806', h: 6.5 },
+    { x: 252, str: '|', h: 6.5 },
+    { x: 262, str: 'SEMESTRAL', h: 6.5 }
+  ]
+};
+const parsedReal = parseSchedulePdfRows([headerReal, realBlock]);
+const realTecnica = parsedReal.find((c) => /tecnicas/i.test(c.name));
+assert.ok(realTecnica, 'nombre del ramo sin docente ni rótulo de bloque');
+assert.strictEqual(realTecnica.name, 'TECNICAS DE INTERVENCION');
+assert.strictEqual(realTecnica.room, '802');
+assert.deepStrictEqual(realTecnica.days.lun, [['08:30', '09:30']]);
+const realAdultos = parsedReal.find((c) => /psicopatologia/i.test(c.name));
+assert.ok(realAdultos, 'segundo ramo del bloque');
+assert.strictEqual(realAdultos.name, 'PSICOPATOLOGIA DE ADULTOS');
+assert.strictEqual(realAdultos.room, '806');
+assert.deepStrictEqual(realAdultos.days.mar, [['08:30', '09:30']]);
+assert.ok(
+  !parsedReal.some((c) => /CHICO|DANIEL|EDMUNDO/i.test(c.name)),
+  'los docentes no contaminan el nombre del ramo'
+);
+
+console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas, simulaciones y horario semanal pasaron con éxito.');

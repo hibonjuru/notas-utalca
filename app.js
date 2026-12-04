@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -406,6 +406,14 @@ function computeAttendanceStats(att) {
       ? Math.max(held, parseInt(att.totalEstimated, 10))
       : null;
 
+  // Horario semanal: estimación de clases a partir de fechas + bloques.
+  const schedule = normalizeSchedule(att && att.schedule);
+  const estimate = estimateScheduleTotals(att && att.startDate, att && att.endDate, schedule);
+  const estTotal = estimate.total || 0;
+  const blocksPerWeek = estimate.blocksPerWeek;
+  const weeks = estimate.weeks;
+  const weekMinutes = estimate.weekMinutes;
+
   const currentPct = held > 0 ? Math.round((attended / held) * 1000) / 10 : 100;
 
   const canMissConsecutiveNow =
@@ -423,11 +431,13 @@ function computeAttendanceStats(att) {
     }
   }
 
+  // El total para el cálculo semestral usa el estimado del horario si no hay uno manual.
+  const totalForAbsences = totalEstimated !== null ? totalEstimated : estTotal > 0 ? estTotal : null;
   let maxAbsencesSemester = null;
-  let currentAbsences = held - attended;
+  const currentAbsences = held - attended;
   let remainingAbsencesSemester = null;
-  if (totalEstimated !== null) {
-    maxAbsencesSemester = Math.floor((totalEstimated * (100 - minPct)) / 100 + 1e-9);
+  if (totalForAbsences !== null) {
+    maxAbsencesSemester = Math.floor((totalForAbsences * (100 - minPct)) / 100 + 1e-9);
     remainingAbsencesSemester = maxAbsencesSemester - currentAbsences;
   }
 
@@ -436,15 +446,347 @@ function computeAttendanceStats(att) {
     minPct,
     attended,
     held,
-    totalEstimated,
+    totalEstimated: totalForAbsences,
     currentPct,
     currentAbsences,
     canMissConsecutiveNow,
     mustAttendNext,
     maxAbsencesSemester,
     remainingAbsencesSemester,
+    estTotal,
+    blocksPerWeek,
+    weeks,
+    weekMinutes,
+    schedule,
     isAtRisk: held > 0 && currentPct < minPct
   };
+}
+
+/* ==========================================================================
+   Horario semanal de clases (L M X J V) · fechas, bloques y estimación
+   ========================================================================== */
+
+const SCHEDULE_DAYS = [
+  { key: 'lun', label: 'L', full: 'Lunes', dow: 1 },
+  { key: 'mar', label: 'M', full: 'Martes', dow: 2 },
+  { key: 'mie', label: 'X', full: 'Miércoles', dow: 3 },
+  { key: 'jue', label: 'J', full: 'Jueves', dow: 4 },
+  { key: 'vie', label: 'V', full: 'Viernes', dow: 5 }
+];
+
+function parseTimeToMinutes(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(24 * 60, Math.round(value)));
+  }
+  const m = String(value || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function minutesToTime(mins) {
+  const total = Math.max(0, Math.min(24 * 60, Math.round(mins)));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function normalizeRangeList(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((raw) => {
+      const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const startRaw = Array.isArray(raw) ? raw[0] : item.start;
+      const endRaw = Array.isArray(raw) ? raw[1] : item.end;
+      const start =
+        typeof startRaw === 'number' ? startRaw : parseTimeToMinutes(startRaw);
+      const end = typeof endRaw === 'number' ? endRaw : parseTimeToMinutes(endRaw);
+      if (start === null || end === null || end <= start) return null;
+      return { start, end };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.start - b.start);
+}
+
+function normalizeSchedule(schedule) {
+  const out = {};
+  SCHEDULE_DAYS.forEach(({ key }) => {
+    const ranges = normalizeRangeList(schedule && schedule[key]);
+    if (ranges.length > 0) out[key] = ranges;
+  });
+  return out;
+}
+
+function parseIsoDate(value) {
+  const m = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return { y: parseInt(m[1], 10), mo: parseInt(m[2], 10), d: parseInt(m[3], 10) };
+}
+
+function estimateScheduleTotals(startDate, endDate, schedule) {
+  const start = parseIsoDate(startDate);
+  const end = parseIsoDate(endDate);
+  const sched = normalizeSchedule(schedule);
+  const result = { total: 0, blocksPerWeek: 0, weeks: 0, weekMinutes: 0, valid: false };
+
+  if (start && end) {
+    const startD = new Date(start.y, start.mo - 1, start.d);
+    const endD = new Date(end.y, end.mo - 1, end.d);
+    if (!Number.isNaN(startD.getTime()) && !Number.isNaN(endD.getTime()) && endD >= startD) {
+      result.valid = true;
+      result.weeks = Math.round(((endD - startD) / 86400000 + 1) / 7 * 10) / 10;
+      const cursor = new Date(startD);
+      let guard = 0;
+      while (cursor <= endD && guard < 600) {
+        const day = SCHEDULE_DAYS.find((x) => x.dow === cursor.getDay());
+        if (day && sched[day.key]) result.total += sched[day.key].length;
+        cursor.setDate(cursor.getDate() + 1);
+        guard += 1;
+      }
+    }
+  }
+
+  Object.values(sched).forEach((ranges) => {
+    result.blocksPerWeek += ranges.length;
+    result.weekMinutes += ranges.reduce((acc, r) => acc + (r.end - r.start), 0);
+  });
+
+  return result;
+}
+
+/**
+ * Une rangos consecutivos (hueco <= maxGap) para mostrarlos como una sola
+ * franja con sus recreos. Devuelve { start, end, blocks, recreos:[{start,end}] }.
+ */
+function mergeRangesForDisplay(ranges, maxGap = 20) {
+  const list = normalizeRangeList(ranges);
+  if (list.length === 0) return null;
+  const merged = [];
+  let current = { start: list[0].start, end: list[0].end, blocks: 1, recreos: [] };
+  for (let i = 1; i < list.length; i++) {
+    const gap = list[i].start - current.end;
+    if (gap >= 0 && gap <= maxGap) {
+      current.recreos.push({ start: current.end, end: list[i].start });
+      current.end = list[i].end;
+      current.blocks += 1;
+    } else {
+      merged.push(current);
+      current = { start: list[i].start, end: list[i].end, blocks: 1, recreos: [] };
+    }
+  }
+  merged.push(current);
+  return merged;
+}
+
+/* ==========================================================================
+   Parser del PDF de HORARIO de Utalmático
+   Formato: grilla semanal; filas = bloques "N  HH:MM - HH:MM"; columnas =
+   LUNES..SÁBADO; cada celda: nombre del ramo, "TIPO | SEC | CODIGO" y
+   "SALA | SEMESTRAL". Sábado y AYUDANTIA se ignoran.
+   ========================================================================== */
+
+
+function scheduleCellToEntry(text, dayKey) {
+  // El PDF separa "802", "|" y "SEMESTRAL" en items distintos; unimos todo
+  // y extraemos tipo/código/sala con regex no ancladas para tolerar cortes.
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+
+  // Quita el rótulo "1 08:30 - 09:30" que comparte celda con el ramo.
+  const body = raw
+    .replace(/^(?:\d{1,2}\s+)?\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*/, '')
+    .trim();
+  if (!body) return null;
+
+  const typeMatch = body.match(
+    /(CATEDRA|LABORATORIO|PRACTICA|AYUDANTIA|TALLER|SEMINARIO)\s*\|\s*[A-Z0-9]*\s*\|\s*([A-Z0-9]+)/i
+  );
+  const roomMatch = body.match(/(?:^|\s)(\d{3,4})\s*(?:\|\s*){1,2}SEMESTRAL/i);
+  if (!typeMatch) return null;
+
+  const type = typeMatch[1].toUpperCase();
+  const code = typeMatch[2];
+  const room = roomMatch ? roomMatch[1] : '';
+  if (type === 'AYUDANTIA') return null; // ayudantías no cuentan
+
+  let name = body.replace(typeMatch[0], ' ');
+  if (roomMatch) name = name.replace(roomMatch[0], ' ');
+  name = name.replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  return { name, type, code, room, dayKey };
+}
+
+/**
+ * Convierte el texto plano del PDF (o del OCR) en cursos con horario.
+ * Best-effort: funciona con la extracción por líneas del PDF de Utalmático.
+ */
+/**
+ * Fallback de texto plano (OCR de escaneos): no conserva coordenadas, así que
+ * no puede mapear columnas de forma confiable. La UI muestra el texto crudo.
+ * El parseo real usa parseSchedulePdfRows con coordenadas del PDF.
+ */
+function parseSchedulePdfText() {
+  return [];
+}
+
+/**
+ * Parser estructurado: recibe items del PDF con coordenadas {x, y, str}
+ * agrupados por página. Es el camino principal para el PDF real.
+ * rows: [{ y, items: [{x, str}] }] por página (una fila física por entrada).
+ */
+function parseSchedulePdfRows(rows) {
+  const all = Array.isArray(rows) ? rows : [];
+  if (all.length === 0) return [];
+
+  // 1. Header con nombres de días → ancla X (centro de cada columna).
+  const dayNameToKey = {
+    LUNES: 'lun', LUN: 'lun', MARTES: 'mar', MAR: 'mar', 'MIÉRCOLES': 'mie',
+    MIERCOLES: 'mie', MIE: 'mie', JUEVES: 'jue', JUE: 'jue', VIERNES: 'vie',
+    VIE: 'vie', 'SÁBADO': 'sab', SABADO: 'sab', SAB: 'sab'
+  };
+  const dayHeaders = [];
+  all.forEach((row) => {
+    const text = (row.items || []).map((i) => i.str).join(' ').toUpperCase();
+    if (text.includes('HORARIO') && text.includes('LUNES')) {
+      (row.items || []).forEach((item) => {
+        const key = dayNameToKey[item.str.toUpperCase()];
+        if (key && !dayHeaders.some((d) => d.key === key)) {
+          dayHeaders.push({ x: item.x, key });
+        }
+      });
+    }
+  });
+  if (dayHeaders.length === 0) return [];
+
+  // La fila de docentes aparece justo antes del siguiente bloque y no debe
+  // sumarse al ramo anterior. Son filas sin "|" ni dígitos y sin encabezados.
+  const looksLikeBlockRow = (row) =>
+    (row.items || []).some((item) =>
+      /^\s*\d{0,2}\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*$/.test(
+        String(item.str || '').trim()
+      )
+    );
+  const looksLikeTeacherRow = (row) => {
+    const parts = (row.items || [])
+      .map((item) => String(item.str || '').trim())
+      .filter(Boolean);
+    if (parts.length < 2) return false;
+    const joined = parts.join(' ');
+    if (/HORARIO|LUNES|MARTES|MIÉRCOLES|MIERCOLES|JUEVES|VIERNES|SÁBADO|SABADO/i.test(joined)) {
+      return false;
+    }
+    return parts.every((part) => !part.includes('|') && !/\d/.test(part));
+  };
+  const skipRows = new Set();
+  all.forEach((row, idx) => {
+    if (!looksLikeBlockRow(row) || idx === 0) return;
+    if (!looksLikeBlockRow(all[idx - 1]) && looksLikeTeacherRow(all[idx - 1])) {
+      skipRows.add(idx - 1);
+    }
+  });
+
+  // El texto de una celda empieza en el borde izquierdo, mientras el header
+  // suele estar centrado. Asignamos cada item al día cuyo header esté más cerca.
+  const dayOf = (x) => {
+    let best = null;
+    let bestDist = Infinity;
+    dayHeaders.forEach((d) => {
+      const dist = Math.abs(x - d.x);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = d.key;
+      }
+    });
+    return best;
+  };
+
+  // 2. Bandas: cada bloque de horario (fila con "# HH:MM - HH:MM" o
+  //    "HH:MM - HH:MM") abre una banda; las líneas siguientes acumulan
+  //    celdas por día hasta el siguiente bloque.
+  const bands = [];
+  all.forEach((row, idx) => {
+    if (skipRows.has(idx)) return;
+    const cells = new Map();
+    (row.items || []).forEach((item) => {
+      const str = String(item.str || '').trim();
+      if (!str) return;
+      // En el PDF de Utalmático el nombre del docente usa una fuente más
+      // pequeña que el nombre del ramo. Se descarta para no contaminar el nombre.
+      if (
+        item.h &&
+        item.h < 7 &&
+        !str.includes('|') &&
+        !/\d/.test(str) &&
+        !/SEMESTRAL/i.test(str)
+      ) {
+        return;
+      }
+      const day = dayOf(item.x);
+      if (!day) return;
+      if (!cells.has(day)) cells.set(day, []);
+      cells.get(day).push(str);
+    });
+
+    let blockRange = null;
+    cells.forEach((lines) => {
+      if (blockRange) return;
+      const text = lines.join(' ').replace(/\s+/g, ' ').trim();
+      const m = text.match(
+        /^(?:\d{1,2}\s+)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})(?:\s|$)/
+      );
+      if (m) blockRange = { start: m[1], end: m[2] };
+    });
+
+    if (blockRange) {
+      bands.push({ blockRange, cells });
+    } else if (bands.length > 0) {
+      const band = bands[bands.length - 1];
+      cells.forEach((lines, day) => {
+        if (!band.cells.has(day)) band.cells.set(day, []);
+        band.cells.get(day).push(...lines);
+      });
+    }
+  });
+
+  // 4. Por banda y columna de día: parsear celda y acumular por curso.
+  //    La clave es el CÓDIGO de sección (único por ramo); el nombre puede
+  //    venir recortado en bloques intermedios del PDF.
+  const resultMap = new Map();
+  bands.forEach((band) => {
+    const cellText = (dayKey) =>
+      (band.cells.get(dayKey) || [])
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n');
+    SCHEDULE_DAYS.forEach(({ key: dayKey }) => {
+      if (dayKey === 'sab' || !band.blockRange) return;
+      const text = cellText(dayKey);
+      if (!text) return;
+      const entry = scheduleCellToEntry(text, dayKey);
+      if (!entry) return;
+      const key = entry.code;
+      if (!resultMap.has(key)) {
+        resultMap.set(key, { code: key, name: entry.name, room: entry.room || '', days: {} });
+      }
+      const course = resultMap.get(key);
+      if (entry.room && !course.room) course.room = entry.room;
+      // Si el nombre de esta celda es más completo, lo preferimos.
+      if (entry.name.split(' ').length > course.name.split(' ').length) {
+        course.name = entry.name;
+      }
+      if (!course.days[dayKey]) course.days[dayKey] = [];
+      course.days[dayKey].push([band.blockRange.start, band.blockRange.end]);
+    });
+  });
+
+  return Array.from(resultMap.values()).map((course) => ({
+    key: normalizeMatchKey(course.name),
+    code: course.code,
+    name: course.name,
+    room: course.room,
+    days: course.days
+  }));
 }
 
 /**
@@ -1199,6 +1541,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let historyInitialized = false;
   let historyIndex = 0;
   let suppressViewAnimation = false;
+  let manualScheduleOpen = false;
+  let pendingScheduleImport = null;
+  let importTab = 'captura';
   const openSubnotes = new Set();
 
   let subdivideTarget = {
@@ -1464,6 +1809,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       section: course.section ? String(course.section).trim() : '',
       teacher: course.teacher ? String(course.teacher).trim() : '',
       period: course.period ? String(course.period).trim() : '',
+      room: course.room ? String(course.room).trim() : '',
       officialFinalGrade: normalizeOfficialGrade(course.officialFinalGrade),
       officialUpdatedAt: course.officialUpdatedAt ? String(course.officialUpdatedAt) : '',
       passMark: Number(course.passMark) || 3.95,
@@ -1482,7 +1828,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         totalEstimated:
           attendance.totalEstimated && parseInt(attendance.totalEstimated, 10) > 0
             ? parseInt(attendance.totalEstimated, 10)
-            : null
+            : null,
+        startDate: attendance.startDate ? String(attendance.startDate) : '',
+        endDate: attendance.endDate ? String(attendance.endDate) : '',
+        schedule: normalizeSchedule(attendance.schedule)
       }
     };
   }
@@ -2200,7 +2549,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   function applyStagger(container) {
     const items = container.querySelectorAll(
-      '.circle-item, .account-card, .account-section, .account-actions, .upload-tile'
+      '.circle-item, .account-card, .account-section, .account-actions, .upload-tile, .home-summary-card, .ramo-tile, .import-tile, .att-card, .period-card, .upload-tile--primary'
     );
     items.forEach((item, index) => {
       item.style.setProperty('--i', String(Math.min(index, 5)));
@@ -2273,83 +2622,144 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
      ========================================================================== */
   function renderHomeView() {
     const attCount = state.courses.filter((c) => c.attendance && c.attendance.enabled).length;
+    const allStats = state.courses.map((c) => computeCourseStats(c));
+    const gradedCourses = allStats.filter(
+      (s) => s.isComplete && s.effectiveFinalGrade !== null
+    );
+    const semAvg =
+      gradedCourses.length > 0
+        ? gradedCourses.reduce((acc, s) => acc + s.effectiveFinalGrade, 0) /
+          gradedCourses.length
+        : null;
+
+    let riskCount = 0;
+    allStats.forEach((s) => {
+      const needRisk = s.effectiveNeeded !== null && s.effectiveNeeded > 5.5;
+      const attRisk = s.attendanceStats.enabled && s.attendanceStats.isAtRisk;
+      const failedCourse =
+        s.isComplete &&
+        s.effectiveFinalGrade !== null &&
+        s.effectiveFinalGrade < s.passMark &&
+        !s.acumPending;
+      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount++;
+    });
+
     return `
       <div class="section-nav-header">
         <div>
-          <h2 class="section-nav-title">Servicios Académicos</h2>
-          <div class="section-nav-sub">Selecciona una categoría para revisar tus ramos</div>
+          <h2 class="section-nav-title">Inicio</h2>
+          <div class="section-nav-sub">Semestre en curso · resumen rápido</div>
+        </div>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm" data-nav="cuenta">Mi Cuenta</button>
         </div>
       </div>
 
-      <div class="circle-grid">
-        <button type="button" class="circle-item" data-nav="promedios">
-          <div class="circle-icon-wrap">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 3v18h18"></path>
-              <path d="M18 9l-5 5-4-4-3 3"></path>
-            </svg>
-          </div>
-          <span class="circle-label">Promedios y Notas</span>
-          <span class="circle-sub-meta">${state.courses.length} ramos inscritos</span>
-        </button>
+      <div class="home-hero">
+        <div class="home-hero-copy">
+          <span class="home-eyebrow">Semestre en curso</span>
+          <h2 class="home-hero-title">Tu semestre, en orden</h2>
+          <p class="home-hero-sub">Notas, asistencia y alertas en una sola vista.</p>
+        </div>
+        <div class="home-hero-stat">
+          <span class="home-hero-value">${semAvg !== null ? fmtGrade(semAvg) : '—'}</span>
+          <span class="home-hero-label">promedio</span>
+        </div>
+      </div>
 
-        <button type="button" class="circle-item" data-nav="asistencias">
-          <div class="circle-icon-wrap">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="8.5" cy="7" r="4"></circle>
-              <polyline points="17 11 19 13 23 9"></polyline>
-            </svg>
-          </div>
-          <span class="circle-label">Control de Asistencias</span>
-          <span class="circle-sub-meta">${attCount} ramos con asistencia</span>
-        </button>
+      <div class="home-summary-grid">
+        <div class="home-summary-card">
+          <span class="kpi-label">Ramos</span>
+          <span class="kpi-val">${state.courses.length}</span>
+          <span class="kpi-note">activos</span>
+        </div>
+        <div class="home-summary-card">
+          <span class="kpi-label">Asistencias</span>
+          <span class="kpi-val">${attCount}</span>
+          <span class="kpi-note">con control</span>
+        </div>
+        <div class="home-summary-card ${riskCount > 0 ? 'is-danger' : ''}">
+          <span class="kpi-label">Alertas</span>
+          <span class="kpi-val">${riskCount}</span>
+          <span class="kpi-note">${riskCount === 0 ? 'al día' : 'requiere atención'}</span>
+        </div>
+      </div>
 
-        <button type="button" class="circle-item" data-nav="agregar">
-          <div class="circle-icon-wrap">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-              <line x1="12" y1="8" x2="12" y2="16"></line>
-              <line x1="8" y1="12" x2="16" y2="12"></line>
-            </svg>
-          </div>
-          <span class="circle-label">Importar Ramo</span>
-          <span class="circle-sub-meta">Pantallazo o Copy-Paste</span>
-        </button>
+      <div class="home-section-head">
+        <h3 class="home-section-title">Accesos rápidos</h3>
+        <span class="home-section-hint">5 opciones</span>
+      </div>
 
-        <button type="button" class="circle-item" data-action="new-course">
-          <div class="circle-icon-wrap">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
-          </div>
-          <span class="circle-label">Crear Ramo Manual</span>
-          <span class="circle-sub-meta">Personalizado</span>
-        </button>
+      <div class="circle-grid home-grid">
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="promedios">
+            <div class="circle-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 3v18h18"></path>
+                <path d="M18 9l-5 5-4-4-3 3"></path>
+              </svg>
+            </div>
+            <span class="circle-label">Promedios y Notas</span>
+            <span class="circle-sub-meta">${state.courses.length} ramos inscritos</span>
+          </button>
+        </div>
 
-        <button type="button" class="circle-item" data-nav="cuenta">
-          <div class="circle-icon-wrap">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          </div>
-          <span class="circle-label">Mi Cuenta</span>
-          <span class="circle-sub-meta">Sesión y respaldo</span>
-        </button>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="asistencias">
+            <div class="circle-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"></path>
+              </svg>
+            </div>
+            <span class="circle-label">Control de Asistencias</span>
+            <span class="circle-sub-meta">${attCount} ramos con asistencia</span>
+          </button>
+        </div>
 
-        <button type="button" class="circle-item" data-action="export-data">
-          <div class="circle-icon-wrap">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-          </div>
-          <span class="circle-label">Respaldo de Datos</span>
-          <span class="circle-sub-meta">Exportar JSON</span>
-        </button>
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="agregar">
+            <div class="circle-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <line x1="12" y1="8" x2="12" y2="16"></line>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
+            </div>
+            <span class="circle-label">Importar Ramo</span>
+            <span class="circle-sub-meta">Captura o PDF</span>
+          </button>
+        </div>
+
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-nav="cuenta">
+            <div class="circle-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </div>
+            <span class="circle-label">Mi Cuenta</span>
+            <span class="circle-sub-meta">Sesión y respaldo</span>
+          </button>
+        </div>
+
+        <div class="circle-tile-container home-tile">
+          <button type="button" class="circle-item" data-action="export-data">
+            <div class="circle-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+            </div>
+            <span class="circle-label">Respaldo de Datos</span>
+            <span class="circle-sub-meta">Exportar JSON</span>
+          </button>
+        </div>
       </div>
     `;
   }
@@ -2368,39 +2778,54 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           !st.acumPending;
         const currentGrade = displayCurrentGrade(st);
         const mainDisplay = currentGrade !== null ? fmtPoints(currentGrade) : '—';
+        const gradeCls =
+          currentGrade === null
+            ? ''
+            : st.hasFailedExigibleUnit || completedFailed || currentGrade < st.passMark
+              ? 'grade-fail'
+              : 'grade-pass';
         const statusTxt = st.hasFailedExigibleUnit
           ? 'Reprobado (Unidad Exigible)'
           : completedFailed
-          ? 'Reprobado'
-          : neededText(st.effectiveNeeded);
+            ? 'Reprobado'
+            : neededText(st.effectiveNeeded);
         const subTxt = `${st.globalGradedWeight}% evaluado · ${statusTxt}`;
-        const officialTxt =
+        const progressPct = Math.max(0, Math.min(100, st.globalGradedWeight));
+        const progressCls =
+          st.hasFailedExigibleUnit || completedFailed ? 'is-fail' : 'is-ok';
+        const officialBadge =
           course.officialFinalGrade !== null && course.officialFinalGrade !== undefined
-            ? `<span class="circle-official">Oficial: ${fmtGrade(course.officialFinalGrade)}</span>`
+            ? `<span class="badge badge-neutral">Oficial: ${fmtGrade(course.officialFinalGrade)}</span>`
             : '';
-        const statColor =
-          st.hasFailedExigibleUnit || completedFailed ? 'style="color:var(--danger);"' : '';
+        const roomHint = course.room
+          ? `<span class="badge badge-neutral">Sala ${escapeHtml(course.room)}</span>`
+          : '';
 
         return `
-          <div class="circle-tile-container">
+          <div class="ramo-tile ${st.hasFailedExigibleUnit || completedFailed ? 'is-danger' : ''}">
             <button
               type="button"
-              class="circle-item"
+              class="ramo-tile-main"
               data-action="open-course-grades"
               data-course-id="${course.id}"
             >
-              <div class="circle-icon-wrap">
-                <span class="circle-big-stat" ${statColor}>${mainDisplay}</span>
-              </div>
-              <span class="circle-label">${escapeHtml(formatDisplayCourseName(course.name))}</span>
-              <span class="circle-sub-meta">${subTxt}</span>
-              ${officialTxt}
+              <span class="ramo-grade ${gradeCls}">${mainDisplay}</span>
+              <span class="ramo-tile-body">
+                <span class="ramo-tile-name">${escapeHtml(formatDisplayCourseName(course.name))}</span>
+                <span class="ramo-tile-meta">${escapeHtml(subTxt)}</span>
+                <span class="ramo-progress ${progressCls}" style="--pct:${progressPct}%"><span></span></span>
+                <span class="ramo-tile-badges">
+                  ${officialBadge}
+                  ${roomHint}
+                </span>
+              </span>
+              <span class="ramo-chevron" aria-hidden="true">›</span>
             </button>
             ${
               isDeleteModePromedios
                 ? `<button
                     type="button"
-                    class="circle-badge-delete"
+                    class="ramo-delete-btn"
                     data-action="delete-course"
                     data-course-id="${course.id}"
                     title="Eliminar ramo"
@@ -2421,7 +2846,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             ${isDeleteModePromedios ? '<span style="color:var(--text-soft);">Toca la ✕ de un ramo para eliminarlo</span>' : 'Selecciona un ramo para revisar o editar sus porcentajes y notas'}
           </div>
         </div>
-        <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+        <div class="section-nav-actions">
           ${
             state.courses.length > 0
               ? `<button
@@ -2438,16 +2863,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         </div>
       </div>
 
-      <div class="circle-grid">
-        ${
-          state.courses.length > 0
-            ? itemsHtml
-            : `<div style="grid-column: 1 / -1; text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">
-                <p style="font-size: 0.95rem; font-weight: 500; margin-bottom: 0.75rem;">No tienes ramos registrados todavía.</p>
-                <button type="button" class="btn btn-red btn-sm" data-nav="agregar">+ Importar o Crear Ramo</button>
-              </div>`
-        }
-      </div>
+      ${
+        state.courses.length > 0
+          ? `<div class="ramo-list ${isDeleteModePromedios ? 'is-editing' : ''}">${itemsHtml}</div>`
+          : `<div class="empty-state">
+              <div class="empty-state-icon">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M18 9l-5 5-4-4-3 3"></path></svg>
+              </div>
+              <h3 class="empty-state-title">Aún no tienes ramos</h3>
+              <p class="empty-state-text">Importa una captura o PDF de la intranet para crear tu primer ramo.</p>
+              <button type="button" class="btn btn-red btn-sm" data-nav="agregar">+ Agregar Ramo</button>
+            </div>`
+      }
     `;
   }
 
@@ -2813,6 +3240,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               </div>
             </div>
             <div class="ro-cards">${cardsHtml}</div>
+            <div class="ro-unit-footer is-read">
+              <div class="ro-unit-actions">
+                <button type="button" class="ro-unit-action ro-unit-action--accent" data-action="add-eval" data-course-id="${course.id}" data-unit-id="${unit.id}">+ Evaluación</button>
+                <button type="button" class="ro-unit-action" data-action="toggle-course-edit" data-course-id="${course.id}">⋯ Editar</button>
+              </div>
+              <span class="ro-unit-foot-meta">${isMultiUnit ? `Peso: ${unit.weight}%` : ''}</span>
+            </div>
           </div>
         `;
       })
@@ -2836,6 +3270,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       </div>
 
       <h2 class="course-detail-title">${escapeHtml(formatDisplayCourseName(course.name))}</h2>
+      ${
+        course.room
+          ? `<span class="room-hint"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><path d="M3 3v5h6V3"></path><path d="M3 3l5 5"></path></svg>Sala ${escapeHtml(course.room)}</span>`
+          : ''
+      }
       ${renderOfficialGradeBadge(course)}
 
       <div class="course-kpi-row" data-course-kpis="${course.id}">
@@ -3109,6 +3548,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       <h2 class="course-detail-title">
         ${escapeHtml(formatDisplayCourseName(course.name))}
       </h2>
+      <span class="room-hint">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><path d="M3 3v5h6V3"></path><path d="M3 3l5 5"></path></svg>
+        Sala <input
+          class="room-input"
+          type="text"
+          value="${escapeHtml(course.room || '')}"
+          placeholder="Ej: 802"
+          data-action="edit-course-room"
+          data-course-id="${course.id}"
+          aria-label="Sala del ramo"
+        />
+      </span>
       ${renderOfficialGradeBadge(course)}
 
       <div class="course-kpi-row" data-course-kpis="${course.id}">
@@ -3118,20 +3569,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ${unitsHtml}
       ${acumHtml}
 
-      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.45rem; padding-top:0.5rem; border-top:1px solid var(--border);">
-        <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm" data-action="add-unit" data-course-id="${course.id}">
-            ${course.units.length >= 2 ? '+ Agregar Unidad' : '+ Dividir en Unidad (50% / 50%)'}
-          </button>
-          <button type="button" class="btn btn-sm" data-action="toggle-acum" data-course-id="${course.id}">
-            ${course.acumOpcional?.enabled ? 'Ocultar Acum. Opcional' : '+ Acum. Opcional (70/30)'}
-          </button>
-          <button type="button" class="btn btn-sm" data-action="toggle-attendance" data-course-id="${course.id}">
-            ${course.attendance?.enabled ? 'Quitar Asistencia' : '+ Activar Asistencia'}
-          </button>
-        </div>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-passmark" data-course-id="${course.id}">
-          Mínimo aprobación: ${course.passMark}
+      <div class="course-tools">
+        <button type="button" class="course-tool" data-action="add-unit" data-course-id="${course.id}">
+          ${course.units.length >= 2 ? '+ Unidad' : '+ Dividir en 2 Unidades'}
+        </button>
+        <button type="button" class="course-tool ${course.acumOpcional?.enabled ? 'is-active' : ''}" data-action="toggle-acum" data-course-id="${course.id}">
+          Acumulativa
+        </button>
+        <button type="button" class="course-tool ${course.attendance?.enabled ? 'is-active' : ''}" data-action="toggle-attendance" data-course-id="${course.id}">
+          Asistencia
+        </button>
+        <button type="button" class="course-tool" data-action="toggle-passmark" data-course-id="${course.id}">
+          Mínimo ${course.passMark}
         </button>
       </div>
 
@@ -3318,29 +3767,41 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const subTxt = attSt.isAtRisk
           ? attSt.mustAttendNext === null
             ? 'No recuperable al 100%'
-            : `Faltan ${attSt.mustAttendNext} clases`
-          : `${attSt.attended}/${attSt.held} clases`;
+            : `Debes asistir ${attSt.mustAttendNext} seguidas`
+          : attSt.held > 0
+            ? `${attSt.attended}/${attSt.held} sesiones`
+            : attSt.estTotal > 0
+              ? `≈ ${attSt.estTotal} sesiones estimadas`
+              : 'Sin sesiones registradas';
+        const roomBadge = course.room
+          ? `<span class="badge badge-neutral">Sala ${escapeHtml(course.room)}</span>`
+          : '';
 
         return `
-          <div class="circle-tile-container">
+          <div class="ramo-tile ramo-tile--att ${attSt.isAtRisk ? 'is-danger' : ''}">
             <button
               type="button"
-              class="circle-item"
+              class="ramo-tile-main"
               data-action="open-course-attendance"
               data-course-id="${course.id}"
             >
-              <div class="circle-icon-wrap">
-                <span class="circle-big-stat">${pctDisplay}</span>
-                <span class="circle-mini-sub">Mín ${attSt.minPct}%</span>
-              </div>
-              <span class="circle-label">${escapeHtml(formatDisplayCourseName(course.name))}</span>
-              <span class="circle-sub-meta">${subTxt}</span>
+              <span class="ramo-grade ${attSt.isAtRisk ? 'grade-fail' : 'grade-pass'}">${pctDisplay}</span>
+              <span class="ramo-tile-body">
+                <span class="ramo-tile-name">${escapeHtml(formatDisplayCourseName(course.name))}</span>
+                <span class="ramo-tile-meta">${escapeHtml(subTxt)} · Mínimo ${attSt.minPct}%</span>
+                <span class="ramo-progress is-att ${attSt.isAtRisk ? 'is-fail' : ''}" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></span>
+                <span class="ramo-tile-badges">
+                  ${attSt.isAtRisk ? '<span class="badge badge-danger">En riesgo</span>' : '<span class="badge badge-ok">Al día</span>'}
+                  ${roomBadge}
+                </span>
+              </span>
+              <span class="ramo-chevron" aria-hidden="true">›</span>
             </button>
             ${
               isDeleteModeAsistencias
                 ? `<button
                     type="button"
-                    class="circle-badge-delete"
+                    class="ramo-delete-btn"
                     data-action="remove-attendance-from-list"
                     data-course-id="${course.id}"
                     title="Quitar de Asistencias"
@@ -3361,7 +3822,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             ${isDeleteModeAsistencias ? '<span style="color:var(--text-soft);">Toca la ✕ para quitar un ramo de asistencias</span>' : `Ramos con requisito de asistencia exigible (${attendanceCourses.length})`}
           </div>
         </div>
-        <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+        <div class="section-nav-actions">
           ${
             attendanceCourses.length > 0
               ? `<button
@@ -3374,14 +3835,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 </button>`
               : ''
           }
-          <label class="btn btn-red btn-sm" for="att-screenshot-input" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">
-            <span>Subir Pantallazo o PDF</span>
-            <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
-          </label>
-          <button type="button" class="btn btn-sm" data-action="paste-attendance-text">
-            📋 Pegar Texto
-          </button>
         </div>
+      </div>
+
+      <div class="list-tools">
+        <label class="tool-pill" for="att-screenshot-input">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Subir captura o PDF</span>
+          <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
+        </label>
+        <button type="button" class="tool-pill" data-action="paste-attendance-text">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+          <span>Pegar Texto</span>
+        </button>
       </div>
 
       <div id="att-ocr-status" class="ocr-status-box" hidden></div>
@@ -3389,15 +3855,162 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       ${
         attendanceCourses.length > 0
-          ? `<div class="circle-grid">${itemsHtml}</div>`
-          : `<p style="font-size:0.84rem; color:var(--text-muted); text-align:center; padding:2rem 0;">No hay ramos con asistencia activa.</p>`
+          ? `<div class="ramo-list ${isDeleteModeAsistencias ? 'is-editing' : ''}">${itemsHtml}</div>`
+          : `<div class="empty-state">
+              <div class="empty-state-icon">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              </div>
+              <h3 class="empty-state-title">No hay ramos con asistencia</h3>
+              <p class="empty-state-text">Activa la asistencia desde un ramo para controlarla aquí.</p>
+              <button type="button" class="btn btn-red btn-sm" data-nav="promedios">Ver mis ramos</button>
+            </div>`
       }
     `;
   }
 
   /* ==========================================================================
-     VISTA 3B: DETALLE DE ASISTENCIA DE UN RAMO
+     VISTA 3B: DETALLE DE ASISTENCIA DE UN RAMO (con horario semanal)
      ========================================================================== */
+  function fmtShortDate(iso) {
+    const d = parseIsoDate(iso);
+    if (!d) return '';
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    return `${d.d} ${months[d.mo - 1]} ${d.y}`;
+  }
+
+  function rangeToDisplay(raw) {
+    const item = raw && typeof raw === 'object' ? raw : {};
+    const start = typeof item.start === 'number' ? item.start : parseTimeToMinutes(item.start);
+    const end = typeof item.end === 'number' ? item.end : parseTimeToMinutes(item.end);
+    return {
+      start: start !== null ? minutesToTime(start) : '',
+      end: end !== null ? minutesToTime(end) : ''
+    };
+  }
+
+  // Timeline B1b: segmentos finos con pausas tipográficas entre bloques.
+  function renderDayTimelineB1b(dayKey, ranges) {
+    const merged = mergeRangesForDisplay(ranges, 20);
+    if (!merged || merged.length === 0) return '';
+    const dayInfo = SCHEDULE_DAYS.find((d) => d.key === dayKey);
+    const parts = [];
+    merged.forEach((seg, segIdx) => {
+      let cursor = seg.start;
+      const chunk = (startMin, endMin) => {
+        const label = `Clase de ${minutesToTime(startMin)} a ${minutesToTime(endMin)}`;
+        const width = Math.max(18, Math.min(90, Math.round((endMin - startMin) * 0.7)));
+        return `<span class="tl-chunk" title="${label}" aria-label="${label}"><span class="tl-seg" style="width:${width}px"></span><span class="tl-time">${minutesToTime(startMin)}–${minutesToTime(endMin)}</span></span>`;
+      };
+      seg.recreos.forEach((rec) => {
+        parts.push(chunk(cursor, rec.start));
+        parts.push(`<span class="tl-pause" title="Recreo de ${rec.end - rec.start} minutos">${rec.end - rec.start} min</span>`);
+        cursor = rec.end;
+      });
+      parts.push(chunk(cursor, seg.end));
+      if (segIdx < merged.length - 1) parts.push('<span class="tl-sep">·</span>');
+    });
+    return `<div class="day-timeline-row"><span class="tl-day-label">${dayInfo ? dayInfo.label : ''}</span><span class="tl-times">${parts.join('')}</span></div>`;
+  }
+
+  function renderScheduleBlockInner(course, attSt) {
+    const schedule = attSt.schedule || {};
+    const activeDays = SCHEDULE_DAYS.filter((d) => (schedule[d.key] || []).length > 0);
+    const timeline =
+      activeDays.length > 0
+        ? `<div class="day-timeline">${activeDays
+            .map((d) => renderDayTimelineB1b(d.key, schedule[d.key]))
+            .join('')}</div>`
+        : '<div class="schedule-block-empty">Sin horario configurado. Importa el PDF de Utalmático o configúralo manualmente.</div>';
+
+    return `
+      <div class="schedule-block">
+        <div class="schedule-block-head">
+          <span class="schedule-block-title">Horario actual</span>
+          <span class="schedule-block-meta">${attSt.blocksPerWeek > 0 ? `${attSt.blocksPerWeek} bloques/semana` : ''}</span>
+        </div>
+        ${timeline}
+      </div>
+    `;
+  }
+
+  function renderManualScheduleBody(course, attSt) {
+    const schedule = attSt.schedule || {};
+    const activeDays = SCHEDULE_DAYS.filter((d) => (schedule[d.key] || []).length > 0);
+    const chips = SCHEDULE_DAYS.map(
+      (d) =>
+        `<button type="button" class="day-chip ${(schedule[d.key] || []).length > 0 ? 'active' : ''}" data-action="toggle-day-chip" data-course-id="${course.id}" data-day="${d.key}" title="${d.full}">${d.label}</button>`
+    ).join('');
+
+    const editors = activeDays
+      .map((d) => {
+        const ranges = schedule[d.key] || [];
+        const rows = ranges
+          .map((r, idx) => {
+            const disp = rangeToDisplay(r);
+            return `
+              <div class="range-row">
+                <input type="time" value="${disp.start}" data-action="att-edit-range-start" data-course-id="${course.id}" data-day="${d.key}" data-idx="${idx}" aria-label="${d.full} inicio" />
+                <span class="range-dash">–</span>
+                <input type="time" value="${disp.end}" data-action="att-edit-range-end" data-course-id="${course.id}" data-day="${d.key}" data-idx="${idx}" aria-label="${d.full} fin" />
+                <button type="button" class="range-remove" data-action="att-remove-range" data-course-id="${course.id}" data-day="${d.key}" data-idx="${idx}" title="Quitar bloque" aria-label="Quitar bloque">×</button>
+              </div>`;
+          })
+          .join('');
+        return `
+          <div class="day-editor">
+            <div class="day-editor-head">
+              <span class="day-editor-name">${d.full}</span>
+            </div>
+            ${rows}
+            <button type="button" class="add-range-btn" data-action="att-add-range" data-course-id="${course.id}" data-day="${d.key}">+ Otra hora</button>
+          </div>`;
+      })
+      .join('');
+
+    return `
+      <div class="manual-schedule-body">
+        <div class="day-chips">${chips}</div>
+        ${activeDays.length > 0 ? editors : '<p class="recreo-note" style="margin-top:0;">Toca un día para agregar su horario.</p>'}
+        <p class="recreo-note">Los recreos se calculan solos con los huecos de 10 min. No hay que agregarlos a mano.</p>
+        <div class="manual-schedule-footer">
+          <button type="button" class="btn btn-sm btn-red" data-action="toggle-manual-schedule" data-course-id="${course.id}">Listo</button>
+        </div>
+      </div>`;
+  }
+
+  function renderPeriodCardInner(course, attSt) {
+    return `
+      <div class="period-card">
+        <div class="period-head">
+          <span class="period-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </span>
+          <span class="period-title">Período del ramo</span>
+          <span class="period-summary">
+            ${course.attendance.startDate && course.attendance.endDate ? `${escapeHtml(fmtShortDate(course.attendance.startDate))} – ${escapeHtml(fmtShortDate(course.attendance.endDate))}` : 'Sin fechas'}
+          </span>
+        </div>
+        <div class="period-dates">
+          <label class="period-field">
+            <span>Inicio</span>
+            <input type="date" value="${course.attendance.startDate || ''}" data-action="att-edit-start" data-course-id="${course.id}" />
+          </label>
+          <label class="period-field">
+            <span>Fin</span>
+            <input type="date" value="${course.attendance.endDate || ''}" data-action="att-edit-end" data-course-id="${course.id}" />
+          </label>
+        </div>
+        <div class="period-result">
+          ${
+            attSt.estTotal > 0
+              ? `<strong>≈ ${attSt.estTotal} clases</strong><span>· ${attSt.blocksPerWeek} bloques/semana</span><span>· ≈ ${attSt.estTotal} h</span>`
+              : '<span>Configura fechas y horario para estimar las clases del semestre. Los feriados y cancelaciones se corrigen en «Realizadas».</span>'
+          }
+        </div>
+      </div>
+    `;
+  }
+
   function renderCourseAttendanceDetail(courseId) {
     const course = state.courses.find((c) => c.id === courseId);
     if (!course) {
@@ -3413,30 +4026,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     };
     course.attendance.enabled = true;
     const attSt = computeAttendanceStats(course.attendance);
+    const roomHint = course.room
+      ? `<span class="room-hint"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><path d="M3 3v5h6V3"></path><path d="M3 3l5 5"></path></svg>Sala ${escapeHtml(course.room)}</span>`
+      : '';
 
     return `
       <div class="section-nav-header">
         <button type="button" class="btn btn-sm" data-action="back-to-asistencias">
           ← Volver a Asistencias
         </button>
-        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-          <label class="btn btn-red btn-sm" for="course-att-screenshot-input" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">
-            <span>Actualizar con Pantallazo / PDF</span>
-            <input type="file" id="course-att-screenshot-input" data-course-id="${course.id}" accept="image/*,application/pdf" hidden />
-          </label>
+        <div class="section-nav-actions">
           <button
             type="button"
             class="btn btn-sm"
             data-action="open-course-grades"
             data-course-id="${course.id}"
           >Ver Notas del Ramo</button>
-          <button
-            type="button"
-            class="btn btn-sm btn-ghost"
-            style="color:var(--text-muted); font-size:0.76rem;"
-            data-action="remove-attendance-only"
-            data-course-id="${course.id}"
-          >Quitar de Asistencias</button>
         </div>
       </div>
 
@@ -3446,9 +4051,281 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       <h2 class="course-detail-title">
         ${escapeHtml(formatDisplayCourseName(course.name))}
       </h2>
+      ${roomHint}
 
-      <div class="attendance-box" data-att-box="${course.id}">
-        ${renderAttendanceBoxInner(course, attSt)}
+      <div class="course-kpi-row att-summary" data-att-kpis="${course.id}">
+        ${renderAttKpisInner(attSt)}
+      </div>
+
+      <div class="attendance-box att-card ${attSt.isAtRisk ? 'is-risk' : 'is-ok'}" data-att-stats="${course.id}">
+        ${renderAttStatsInner(course, attSt)}
+      </div>
+
+      <div data-att-box="${course.id}">
+        ${renderAttBoxSections(course, attSt)}
+      </div>
+
+      <div class="att-actions">
+        <button type="button" class="btn btn-sm btn-ghost" style="color:var(--text-muted); font-size:0.75rem;" data-action="remove-attendance-only" data-course-id="${course.id}">
+          Desactivar asistencia en este ramo
+        </button>
+        <button type="button" class="btn btn-sm btn-danger-outline" data-action="delete-course" data-course-id="${course.id}">
+          Eliminar ramo
+        </button>
+      </div>
+    `;
+  }
+
+  function renderAttBoxSections(course, attSt) {
+    return `
+      ${renderPeriodCardInner(course, attSt)}
+
+      <label class="import-tile" for="course-schedule-pdf-input">
+        <span class="import-tile-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>
+        </span>
+        <span class="import-tile-copy">
+          <span class="import-tile-title">Importar horario (PDF)</span>
+          <span class="import-tile-sub">Sube el PDF de Utalmático y detectamos días, bloques y sala.</span>
+        </span>
+        <input type="file" id="course-schedule-pdf-input" data-course-id="${course.id}" accept="application/pdf" hidden />
+      </label>
+      <p class="import-tile-hint">El PDF se procesa en tu dispositivo. Revisa la detección antes de aplicar.</p>
+
+      <div id="schedule-import-status" class="ocr-status-box" hidden></div>
+      <div id="schedule-import-preview" class="ocr-preview-box" hidden></div>
+
+      ${renderScheduleBlockInner(course, attSt)}
+
+      <div class="manual-schedule">
+        <button type="button" class="manual-schedule-toggle" data-action="toggle-manual-schedule" data-course-id="${course.id}" aria-expanded="${manualScheduleOpen ? 'true' : 'false'}">
+          <span>Configurar manualmente</span>
+          <span>${manualScheduleOpen ? '▴' : '▾'}</span>
+        </button>
+        ${manualScheduleOpen ? renderManualScheduleBody(course, attSt) : ''}
+      </div>
+    `;
+  }
+
+  function refreshAttendanceUi(courseId) {
+    const course = state.courses.find((c) => c.id === courseId);
+    if (!course) return;
+    const attSt = computeAttendanceStats(course.attendance);
+
+    const kpisEl = document.querySelector(`[data-att-kpis="${courseId}"]`);
+    if (kpisEl) kpisEl.innerHTML = renderAttKpisInner(attSt);
+
+    const statsEl = document.querySelector(`[data-att-stats="${courseId}"]`);
+    if (statsEl) {
+      statsEl.classList.toggle('is-risk', attSt.isAtRisk);
+      statsEl.classList.toggle('is-ok', !attSt.isAtRisk);
+      statsEl.innerHTML = renderAttStatsInner(course, attSt);
+    }
+
+    const boxEl = document.querySelector(`[data-att-box="${courseId}"]`);
+    if (boxEl) boxEl.innerHTML = renderAttBoxSections(course, attSt);
+
+    renderSidebarAndNav();
+  }
+
+  function scheduleDaysSummary(days) {
+    return SCHEDULE_DAYS.filter((d) => (days[d.key] || []).length > 0)
+      .map((d) => {
+        const ranges = normalizeRangeList(days[d.key]);
+        return `${d.full}: ${ranges.map((r) => `${minutesToTime(r.start)}–${minutesToTime(r.end)}`).join(' · ')}`;
+      })
+      .join(' · ');
+  }
+
+  function renderScheduleImportPreview() {
+    const previewEl = document.getElementById('schedule-import-preview');
+    if (!previewEl || !pendingScheduleImport) return;
+    const { parsed, fileName } = pendingScheduleImport;
+    const rows = parsed
+      .map((pc, i) => {
+        const matched = state.courses.some((c) => normalizeMatchKey(c.name) === pc.key);
+        const detail = scheduleDaysSummary(pc.days);
+        return `
+          <label class="schedule-preview-row">
+            <input type="checkbox" id="sched-import-${i}" data-code="${escapeHtml(pc.code || '')}" ${matched ? 'checked' : 'disabled'} />
+            <span style="flex:1;min-width:0;">
+              <span class="schedule-preview-name">${escapeHtml(pc.name)}${pc.room ? ` · Sala ${escapeHtml(pc.room)}` : ''}</span>
+              <span class="schedule-preview-detail">${escapeHtml(detail) || 'Sin bloques detectados'}</span>
+              ${matched ? '' : '<span class="schedule-preview-detail" style="color:var(--warn-text);">No coincide con ninguno de tus ramos</span>'}
+            </span>
+          </label>`;
+      })
+      .join('');
+    previewEl.innerHTML = `
+      <div class="schedule-preview">
+        <div class="schedule-preview-head">
+          <span>Detectado en ${escapeHtml(fileName || 'el PDF')}</span>
+          <span style="color:var(--text-muted);font-weight:500;">${parsed.length} ramo${parsed.length === 1 ? '' : 's'}</span>
+        </div>
+        ${rows}
+        <div class="schedule-preview-actions">
+          <button type="button" class="btn btn-sm btn-red" data-action="apply-schedule-import">Aplicar</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="discard-schedule-import">Cancelar</button>
+        </div>
+      </div>
+    `;
+    previewEl.hidden = false;
+    previewEl.style.display = 'block';
+  }
+
+  async function extractPdfRows(file) {
+    await ensurePdfJs();
+    const buffer = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+    const rows = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const rowMap = new Map();
+      for (const item of content.items) {
+        if (!item.str || !item.transform) continue;
+        const x = item.transform[4];
+        const y = item.transform[5];
+        const key = Math.round(y / 6);
+        if (!rowMap.has(key)) rowMap.set(key, { y, items: [] });
+        rowMap.get(key).items.push({ x, str: item.str, h: item.height });
+      }
+      Array.from(rowMap.values())
+        .sort((a, b) => b.y - a.y)
+        .forEach((row) => rows.push(row));
+    }
+    return rows;
+  }
+
+  async function handleSchedulePdfImport(courseId, file) {
+    const statusEl = document.getElementById('schedule-import-status');
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.style.display = 'block';
+      statusEl.textContent = 'Leyendo PDF de horario…';
+    }
+    try {
+      const rows = await extractPdfRows(file);
+      const parsed = parseSchedulePdfRows(rows);
+      if (parsed.length === 0) {
+        if (statusEl) {
+          statusEl.textContent =
+            'No se detectaron horarios en este PDF. Si es un escaneo, usa «Configurar manualmente»; el lector automático necesita el PDF original con texto.';
+        }
+        pendingScheduleImport = null;
+        return;
+      }
+      pendingScheduleImport = { courseId, parsed, fileName: file.name };
+      if (statusEl) statusEl.textContent = '';
+      renderScheduleImportPreview();
+    } catch {
+      if (statusEl) {
+        statusEl.textContent = 'No se pudo leer el PDF. Intenta de nuevo con el PDF original de Utalmático.';
+      }
+    }
+  }
+
+  function renderAttKpisInner(attSt) {
+    const pctColor = attSt.isAtRisk ? 'var(--danger)' : 'var(--ok)';
+    const stateVal = attSt.held === 0 ? 'Sin registros' : attSt.isAtRisk ? 'En riesgo' : 'Al día';
+    const stateColor = attSt.held === 0 ? 'var(--text-muted)' : pctColor;
+    const stateNote = attSt.held === 0
+      ? 'Registra tus primeras sesiones'
+      : attSt.isAtRisk
+        ? attSt.mustAttendNext === null
+          ? 'No recuperable al 100%'
+          : `Debes asistir ${attSt.mustAttendNext} seguidas`
+        : `Mínimo ${attSt.minPct}%`;
+    return `
+      <div class="kpi-item">
+        <span class="kpi-label">Asistencia actual</span>
+        <span class="kpi-val" style="color:${pctColor}">${attSt.currentPct}%</span>
+        <span class="kpi-note">${attSt.held > 0 ? `${attSt.attended} de ${attSt.held} sesiones` : 'Sesiones, no horas'}</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Estado</span>
+        <span class="kpi-val" style="color:${stateColor}">${stateVal}</span>
+        <span class="kpi-note">${escapeHtml(stateNote)}</span>
+      </div>
+    `;
+  }
+
+  function renderAttStatsInner(course, attSt) {
+    const statusCls = attSt.isAtRisk ? 'badge-danger' : 'badge-ok';
+    let adviceHtml = '';
+    if (attSt.held === 0) {
+      adviceHtml = attSt.estTotal > 0
+        ? `Tu semestre tiene <strong>≈ ${attSt.estTotal} sesiones</strong> estimadas. Usa los botones para registrar cada sesión realizada y calcular tu margen sobre el ${attSt.minPct}%.`
+        : `Usa los botones para registrar cada sesión realizada y calcular tu margen sobre el ${attSt.minPct}%.`;
+    } else if (attSt.isAtRisk) {
+      if (attSt.mustAttendNext === null) {
+        adviceHtml = `Estás bajo el 100% de asistencia requerida. No es posible recuperar el 100% debido a inasistencias previas.`;
+      } else {
+        adviceHtml = `Estás bajo el ${attSt.minPct}%. Debes asistir a las próximas <strong>${attSt.mustAttendNext} sesiones seguidas</strong> para alcanzar el ${attSt.minPct}%.`;
+      }
+    } else {
+      adviceHtml = `Cumples el requisito. Actualmente puedes faltar a <strong>${attSt.canMissConsecutiveNow} sesión(es) seguida(s)</strong> sin bajar del ${attSt.minPct}%.`;
+    }
+    if (attSt.maxAbsencesSemester !== null && attSt.totalEstimated !== null) {
+      const rem = attSt.remainingAbsencesSemester;
+      adviceHtml += `<br/><span style="color:var(--text-muted);">De ${
+        attSt.estTotal > 0 ? '≈ ' : ''
+      }${attSt.totalEstimated} sesiones del semestre, el máximo de inasistencias es ${
+        attSt.maxAbsencesSemester
+      } (<strong>${
+        rem >= 0 ? `te quedan ${rem} disponibles` : `excedido por ${Math.abs(rem)}`
+      }</strong>).</span>`;
+    }
+
+    return `
+      <div class="att-head">
+        <div>
+          <div class="att-title">Asistencia exigible</div>
+          <div class="att-sub">Mínimo ${attSt.minPct}% · sesiones, no horas</div>
+        </div>
+        <span class="badge ${statusCls}">
+          ${attSt.currentPct}%${attSt.held > 0 ? ` (${attSt.attended}/${attSt.held})` : ''}
+        </span>
+      </div>
+
+      <div class="att-progress" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></div>
+
+      <div class="attendance-controls">
+        <button type="button" class="att-btn att-btn-present" data-action="att-present" data-course-id="${course.id}">
+          <strong>+1</strong><span>Asistí hoy</span>
+        </button>
+        <button type="button" class="att-btn att-btn-absent" data-action="att-absent" data-course-id="${course.id}">
+          <strong>+1</strong><span>Falté hoy</span>
+        </button>
+      </div>
+
+      <div class="attendance-inputs-row">
+        <label class="att-mini-field">
+          <span>Asistidas</span>
+          <input
+            type="number"
+            inputmode="numeric"
+            min="0"
+            value="${attSt.attended}"
+            data-action="att-edit-attended"
+            data-course-id="${course.id}"
+          />
+        </label>
+        <label class="att-mini-field">
+          <span>Realizadas</span>
+          <input
+            type="number"
+            inputmode="numeric"
+            min="0"
+            value="${attSt.held}"
+            data-action="att-edit-held"
+            data-course-id="${course.id}"
+          />
+        </label>
+      </div>
+
+      <div class="att-advice ${attSt.isAtRisk ? 'is-risk' : ''}">
+        ${adviceHtml}
       </div>
     `;
   }
@@ -3461,44 +4338,59 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       <div class="section-nav-header">
         <div>
           <h2 class="section-nav-title">Agregar o Importar Ramo</h2>
-          <div class="section-nav-sub">Sube un pantallazo de tus porcentajes o pega el texto de la intranet</div>
+          <div class="section-nav-sub">Elige cómo quieres cargar tus datos</div>
         </div>
-        <button type="button" class="btn btn-sm" data-action="new-course">+ Ramo Manual</button>
       </div>
 
-      <div class="import-actions-grid">
-        <label class="upload-tile" for="screenshot-file-input">
-          <span>Subir Pantallazo</span>
-          <span class="sub">Elegir de Fotos (iPhone) o PC</span>
-          <input type="file" id="screenshot-file-input" accept="image/*" hidden />
-        </label>
-
-        <button type="button" class="upload-tile" data-action="paste-clipboard">
-          <span>Pegar Texto Copiado</span>
-          <span class="sub">Desde el portapapeles</span>
-        </button>
+      <div class="segmented segmented-2 import-segmented" role="tablist" aria-label="Método de importación">
+        <button type="button" class="segmented-btn ${importTab === 'captura' ? 'active' : ''}" role="tab" aria-selected="${importTab === 'captura' ? 'true' : 'false'}" data-action="set-import-tab" data-tab="captura">Captura / PDF</button>
+        <button type="button" class="segmented-btn ${importTab === 'texto' ? 'active' : ''}" role="tab" aria-selected="${importTab === 'texto' ? 'true' : 'false'}" data-action="set-import-tab" data-tab="texto">Pegar texto</button>
       </div>
 
-      <textarea
-        id="import-textarea"
-        class="paste-textarea"
-        placeholder="Pega las filas de la intranet:&#10;Informe 25%&#10;Laboratorio 10% 6.5&#10;Presentación 35%"
-      ></textarea>
+      <section class="import-panel" data-import-panel="captura" ${importTab !== 'captura' ? 'hidden' : ''}>
+        <div class="import-actions-grid">
+          <label class="upload-tile upload-tile--primary" for="screenshot-file-input">
+            <span class="upload-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            </span>
+            <span class="upload-title">Subir captura o PDF</span>
+            <span class="upload-sub">Fotos, archivos o PDF de la intranet</span>
+            <input type="file" id="screenshot-file-input" accept="image/*,application/pdf" hidden />
+          </label>
 
-      <div class="sample-actions">
-        <button type="button" class="btn btn-sm" data-action="load-sample-1"
-          title="Cargar Ejemplo 1 (Módulo I: Investigación)"
-          aria-label="Cargar Ejemplo 1: Módulo I, Investigación">
-          <span class="sample-label-long">Cargar Ejemplo 1 (Módulo I: Investigación)</span>
-          <span class="sample-label-short">Ejemplo 1</span>
-        </button>
-        <button type="button" class="btn btn-sm" data-action="load-sample-2"
-          title="Cargar Ejemplo 2 (Fundamentos de Psicoterapia I)"
-          aria-label="Cargar Ejemplo 2: Fundamentos de Psicoterapia I">
-          <span class="sample-label-long">Cargar Ejemplo 2 (Fundamentos de Psicoterapia I)</span>
-          <span class="sample-label-short">Ejemplo 2</span>
-        </button>
-      </div>
+          <button type="button" class="upload-tile" data-action="set-import-tab" data-tab="texto">
+            <span class="upload-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+            </span>
+            <span class="upload-title">Pegar texto copiado</span>
+            <span class="upload-sub">Desde el portapapeles</span>
+          </button>
+        </div>
+        <p class="import-hint">La imagen o PDF se procesa en tu dispositivo. Revisa la vista previa antes de guardar.</p>
+      </section>
+
+      <section class="import-panel" data-import-panel="texto" ${importTab !== 'texto' ? 'hidden' : ''}>
+        <textarea
+          id="import-textarea"
+          class="paste-textarea"
+          placeholder="Pega las filas de la intranet:&#10;Informe 25%&#10;Laboratorio 10% 6.5&#10;Presentación 35%"
+        ></textarea>
+
+        <div class="sample-actions">
+          <button type="button" class="btn btn-sm" data-action="load-sample-1"
+            title="Cargar Ejemplo 1 (Módulo I: Investigación)"
+            aria-label="Cargar Ejemplo 1: Módulo I, Investigación">
+            <span class="sample-label-long">Cargar Ejemplo 1 (Módulo I: Investigación)</span>
+            <span class="sample-label-short">Ejemplo 1</span>
+          </button>
+          <button type="button" class="btn btn-sm" data-action="load-sample-2"
+            title="Cargar Ejemplo 2 (Fundamentos de Psicoterapia I)"
+            aria-label="Cargar Ejemplo 2: Fundamentos de Psicoterapia I">
+            <span class="sample-label-long">Cargar Ejemplo 2 (Fundamentos de Psicoterapia I)</span>
+            <span class="sample-label-short">Ejemplo 2</span>
+          </button>
+        </div>
+      </section>
 
       <div id="ocr-status" class="ocr-status-box" hidden></div>
       <div id="import-preview-area" class="ocr-preview-box" hidden></div>
@@ -3530,23 +4422,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <button type="button" class="btn btn-sm" data-action="logout">Cerrar sesión</button>
       </div>
 
-      <div class="account-card">
-        <div class="account-row">
-          <span>RUT</span>
-          <strong>${escapeHtml(maskedRut)}</strong>
+      <div class="account-hero">
+        <div class="account-avatar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
         </div>
-        <div class="account-row">
-          <span>Modo</span>
-          <strong>${escapeHtml(modeLabel)}</strong>
+        <div class="account-hero-copy">
+          <span class="account-eyebrow">Sesión activa</span>
+          <h2 class="account-hero-name">Cuenta Utalca</h2>
+          <span class="account-hero-sub">${escapeHtml(maskedRut)}</span>
         </div>
-        <div class="account-row">
-          <span>Ramos</span>
-          <strong>${state.courses.length}</strong>
-        </div>
-        <div class="account-row">
-          <span>Versión</span>
-          <strong>${APP_VERSION}</strong>
-        </div>
+        <span class="badge ${mode === 'demo' ? 'badge-warn' : 'badge-ok'}">${escapeHtml(modeLabel)}</span>
       </div>
 
       ${
@@ -3558,57 +4443,96 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           : `<div class="account-ok">Conectado a Supabase. Tus datos se guardan en la nube y se sincronizan entre dispositivos.</div>`
       }
 
-      <div class="account-section">
+      <section class="account-section is-card">
+        <h3 class="account-section-title">Datos de la cuenta</h3>
+        <div class="account-card account-list">
+          <div class="account-row">
+            <span>RUT</span>
+            <strong>${escapeHtml(maskedRut)}</strong>
+          </div>
+          <div class="account-row">
+            <span>Modo</span>
+            <strong>${escapeHtml(modeLabel)}</strong>
+          </div>
+          <div class="account-row">
+            <span>Ramos</span>
+            <strong>${state.courses.length}</strong>
+          </div>
+          <div class="account-row">
+            <span>Versión</span>
+            <strong>${APP_VERSION}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="account-section is-card">
         <h3 class="account-section-title">Apariencia</h3>
-        <div class="theme-options" role="group" aria-label="Tema de la aplicación">
-          <button type="button" class="btn btn-sm theme-option ${
-            themePreference === 'system' ? 'active' : ''
-          }" data-action="set-theme" data-theme-pref="system">Automático</button>
-          <button type="button" class="btn btn-sm theme-option ${
-            themePreference === 'light' ? 'active' : ''
-          }" data-action="set-theme" data-theme-pref="light">Claro</button>
-          <button type="button" class="btn btn-sm theme-option ${
-            themePreference === 'dark' ? 'active' : ''
-          }" data-action="set-theme" data-theme-pref="dark">Oscuro</button>
+        <div class="segmented theme-options" role="group" aria-label="Tema de la aplicación">
+          <button type="button" class="segmented-btn ${themePreference === 'system' ? 'active' : ''}" data-action="set-theme" data-theme-pref="system">Automático</button>
+          <button type="button" class="segmented-btn ${themePreference === 'light' ? 'active' : ''}" data-action="set-theme" data-theme-pref="light">Claro</button>
+          <button type="button" class="segmented-btn ${themePreference === 'dark' ? 'active' : ''}" data-action="set-theme" data-theme-pref="dark">Oscuro</button>
         </div>
         <p class="account-help">Automático sigue el modo claro u oscuro configurado en el dispositivo.</p>
-      </div>
+      </section>
 
-      ${
-        canRestoreBackup
-          ? `<div class="account-section">
-              <h3 class="account-section-title">Copia de seguridad local</h3>
-              <p class="account-help">
-                Hay una copia de <strong>${backup.courses.length} ramos</strong> guardada el ${escapeHtml(backupDate)}.
-              </p>
-              <button type="button" class="btn btn-sm" data-action="restore-backup">
-                Restaurar copia de ${backup.courses.length} ramos
-              </button>
-            </div>`
-          : ''
-      }
+      <section class="account-section is-card">
+        <h3 class="account-section-title">Respaldo</h3>
 
-      <div class="account-actions">
-        <button type="button" class="btn" data-action="export-data">Exportar respaldo JSON</button>
-        <label class="btn" for="import-json-input">Importar respaldo JSON</label>
-        <input type="file" id="import-json-input" accept="application/json,.json" hidden />
-        <button type="button" class="btn" data-action="import-clipboard">Pegar respaldo desde portapapeles</button>
         ${
-          mode === 'demo'
-            ? `<button type="button" class="btn" data-action="reset-demo">Cargar ramos de ejemplo</button>`
-            : `<button type="button" class="btn" data-action="reload-cloud">Recargar desde la nube</button>`
+          canRestoreBackup
+            ? `<div class="account-restore-card">
+                <div>
+                  <strong>Hay una copia local de ${backup.courses.length} ramos</strong>
+                  <span>Guardada el ${escapeHtml(backupDate)}</span>
+                </div>
+                <button type="button" class="btn btn-sm" data-action="restore-backup">Restaurar</button>
+              </div>`
+            : ''
         }
-        <button type="button" class="btn btn-danger-outline" data-action="delete-all-courses">Borrar todos mis ramos</button>
-      </div>
 
-      <p class="account-help">
-        El respaldo JSON incluye todos tus ramos y notas. Guárdalo antes de cambiar de dispositivo.
-        ${
-          mode === 'demo'
-            ? 'En modo demo no hay recuperación de contraseña ni sincronización entre dispositivos.'
-            : 'Si olvidaste tu contraseña, contacta al administrador para restablecerla.'
-        }
-      </p>
+        <div class="account-actions">
+          <button type="button" class="account-action-tile" data-action="export-data">
+            <span class="account-action-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            </span>
+            <span><b>Exportar respaldo</b><small>Archivo JSON</small></span>
+          </button>
+          <label class="account-action-tile" for="import-json-input">
+            <span class="account-action-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            </span>
+            <span><b>Importar respaldo</b><small>Desde un archivo JSON</small></span>
+          </label>
+          <input type="file" id="import-json-input" accept="application/json,.json" hidden />
+          <button type="button" class="account-action-tile" data-action="import-clipboard">
+            <span class="account-action-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+            </span>
+            <span><b>Pegar respaldo</b><small>Desde el portapapeles</small></span>
+          </button>
+          ${
+            mode === 'demo'
+              ? `<button type="button" class="account-action-tile" data-action="reset-demo">
+                  <span class="account-action-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"></path><path d="M12 8v4"></path><circle cx="12" cy="15" r="2"></circle></svg>
+                  </span>
+                  <span><b>Cargar ramos de ejemplo</b><small>Para probar la app</small></span>
+                </button>`
+              : `<button type="button" class="account-action-tile" data-action="reload-cloud">
+                  <span class="account-action-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                  </span>
+                  <span><b>Recargar desde la nube</b><small>Sincronizar cambios</small></span>
+                </button>`
+          }
+        </div>
+
+        <p class="account-help">El respaldo JSON incluye todos tus ramos y notas. Guárdalo antes de cambiar de dispositivo.</p>
+      </section>
+
+      <div class="account-danger-zone">
+        <button type="button" class="btn btn-danger-outline btn-block" data-action="delete-all-courses">Borrar todos mis ramos</button>
+      </div>
     `;
   }
 
@@ -3722,11 +4646,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const needNow = st.neededInAcum;
 
     let msg = '';
+    let msgClass = '';
     if (g !== null && st.finalWithAcum !== null) {
       const ok = st.finalWithAcum >= st.passMark;
-      msg = `Nota Final (70% Presentación + 30% Acumulativa): <strong style="color:${
-        ok ? 'var(--ok)' : 'var(--danger)'
-      }">${fmtGrade(st.finalWithAcum)}</strong>`;
+      msgClass = ok ? 'acum-msg-ok' : 'acum-msg-fail';
+      msg = `Nota Final (70% Presentación + 30% Acumulativa): <strong>${fmtGrade(st.finalWithAcum)}</strong>`;
     } else if (!st.isComplete) {
       msg = 'La nota de la Acumulativa se calculará cuando termines las evaluaciones de presentación.';
     } else if (needNow !== null) {
@@ -3740,131 +4664,41 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
 
     return `
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.4rem;">
-        <div style="font-weight:600; font-size:0.84rem; color:var(--red);">
-          Examen Acumulativo Opcional Global (70% / ${acum.weight}%)
-          ${acum.date ? `<span class="badge badge-neutral" style="margin-left:0.35rem;">${escapeHtml(acum.date)}</span>` : ''}
+      <div class="acum-box-v2 ${msgClass}">
+        <div class="acum-head">
+          <span class="acum-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </span>
+          <div class="acum-head-copy">
+            <span class="acum-title">Acumulativa opcional</span>
+            <span class="acum-sub">70% presentación + ${acum.weight}% examen${acum.date ? ` · ${escapeHtml(acum.date)}` : ''}</span>
+          </div>
+          <span class="badge badge-neutral">${acum.weight}%</span>
         </div>
-        <div style="display:flex; align-items:center; gap:0.4rem;">
-          <span style="font-size:0.75rem; color:var(--text-muted);">Examen:</span>
-          ${
-            readOnly
-              ? `<span class="grade-ro ${
-                  g === null ? '' : g >= st.passMark ? 'grade-pass' : 'grade-fail'
-                }" style="min-width:3rem;">${g !== null ? fmtGrade(g) : '—'}</span>`
-              : `<input
-                  type="text"
-                  inputmode="decimal"
-                  placeholder=""
-                  class="grade-input"
-                  style="width:52px; height:34px;"
-                  value="${g !== null ? g : ''}"
-                  data-action="edit-acum-grade"
-                  data-course-id="${course.id}"
-                />`
-          }
+        <div class="acum-body">
+          <div class="acum-grade-row">
+            <span class="acum-grade-label">Nota examen</span>
+            ${
+              readOnly
+                ? `<span class="grade-ro ${
+                    g === null ? '' : g >= st.passMark ? 'grade-pass' : 'grade-fail'
+                  }" style="min-width:3rem;">${g !== null ? fmtGrade(g) : '—'}</span>`
+                : `<span class="ed-input-wrap">
+                    <input
+                      type="text"
+                      inputmode="decimal"
+                      placeholder="—"
+                      class="ed-input"
+                      style="text-align:right;"
+                      value="${g !== null ? g : ''}"
+                      data-action="edit-acum-grade"
+                      data-course-id="${course.id}"
+                    />
+                  </span>`
+            }
+          </div>
+          <p class="acum-msg">${msg}</p>
         </div>
-      </div>
-      <div style="font-size:0.79rem; color:var(--text-soft);">
-        ${msg}
-      </div>
-    `;
-  }
-
-  function renderAttendanceBoxInner(course, attSt) {
-    const statusCls = attSt.isAtRisk ? 'badge-danger' : 'badge-ok';
-    let adviceHtml = '';
-
-    if (attSt.held === 0) {
-      adviceHtml = `Usa los botones para registrar cada clase realizada y calcular tu margen sobre el ${attSt.minPct}%.`;
-    } else if (attSt.isAtRisk) {
-      if (attSt.mustAttendNext === null) {
-        adviceHtml = `Estás bajo el 100% de asistencia requerida. No es posible recuperar el 100% debido a inasistencias previas.`;
-      } else {
-        adviceHtml = `Estás bajo el ${attSt.minPct}%. Debes asistir a las próximas <strong>${attSt.mustAttendNext} clases seguidas</strong> para alcanzar el ${attSt.minPct}%.`;
-      }
-    } else {
-      adviceHtml = `Cumples el requisito. Actualmente puedes faltar a <strong>${attSt.canMissConsecutiveNow} clase(s) seguida(s)</strong> sin bajar del ${attSt.minPct}%.`;
-    }
-
-    if (attSt.remainingAbsencesSemester !== null) {
-      const rem = attSt.remainingAbsencesSemester;
-      adviceHtml += `<br/><span style="color:var(--text-muted);">De ${
-        attSt.totalEstimated
-      } clases totales del semestre, el máximo permitido de inasistencias es ${
-        attSt.maxAbsencesSemester
-      } (<strong>${
-        rem >= 0 ? `te quedan ${rem} disponibles` : `excedido por ${Math.abs(rem)}`
-      }</strong>).</span>`;
-    }
-
-    return `
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
-        <strong style="font-size:0.88rem; color:var(--red); font-weight:600;">
-          Asistencia Exigible (Mínimo ${attSt.minPct}%)
-        </strong>
-        <span class="badge ${statusCls}">
-          ${attSt.currentPct}% (${attSt.attended}/${attSt.held} clases)
-        </span>
-      </div>
-
-      <div class="attendance-controls">
-        <button type="button" class="att-btn att-btn-present" data-action="att-present" data-course-id="${course.id}">
-          +1 Asistí hoy
-        </button>
-        <button type="button" class="att-btn att-btn-absent" data-action="att-absent" data-course-id="${course.id}">
-          +1 Falté hoy
-        </button>
-      </div>
-
-      <div class="attendance-inputs-row">
-        <div class="att-mini-field">
-          <label>Clases Asistidas</label>
-          <input
-            type="number"
-            inputmode="numeric"
-            min="0"
-            value="${attSt.attended}"
-            data-action="att-edit-attended"
-            data-course-id="${course.id}"
-          />
-        </div>
-        <div class="att-mini-field">
-          <label>Clases Realizadas</label>
-          <input
-            type="number"
-            inputmode="numeric"
-            min="0"
-            value="${attSt.held}"
-            data-action="att-edit-held"
-            data-course-id="${course.id}"
-          />
-        </div>
-        <div class="att-mini-field">
-          <label>Total Semestre (Opc.)</label>
-          <input
-            type="number"
-            inputmode="numeric"
-            min="0"
-            placeholder="Ej: 30"
-            value="${attSt.totalEstimated !== null ? attSt.totalEstimated : ''}"
-            data-action="att-edit-total"
-            data-course-id="${course.id}"
-          />
-        </div>
-      </div>
-
-      <div style="font-size:0.8rem; color:var(--text-soft); line-height:1.45;">
-        ${adviceHtml}
-      </div>
-
-      <div style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-        <button type="button" class="btn btn-sm btn-ghost" style="color:var(--text-muted); font-size:0.75rem;" data-action="remove-attendance-only" data-course-id="${course.id}">
-          Desactivar asistencia en este ramo
-        </button>
-        <button type="button" class="btn btn-sm btn-ghost" style="color:var(--danger); font-size:0.75rem;" data-action="delete-course" data-course-id="${course.id}">
-          Eliminar ramo
-        </button>
       </div>
     `;
   }
@@ -3945,9 +4779,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       acumEl.innerHTML = renderAcumBoxInner(course, st);
     }
 
-    const attEl = document.querySelector(`[data-att-box="${courseId}"]`);
+    const attEl = document.querySelector(`[data-att-stats="${courseId}"]`);
     if (attEl) {
-      attEl.innerHTML = renderAttendanceBoxInner(course, st.attendanceStats);
+      const attSt = st.attendanceStats;
+      attEl.classList.toggle('is-risk', attSt.isAtRisk);
+      attEl.classList.toggle('is-ok', !attSt.isAtRisk);
+      attEl.innerHTML = renderAttStatsInner(course, attSt);
     }
   }
 
@@ -4109,6 +4946,40 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       );
     })();
     return tesseractReady;
+  }
+
+  async function runPdfImportOnNotes(file) {
+    const statusEl = document.getElementById('ocr-status');
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = 'Leyendo PDF de la intranet…';
+    }
+    try {
+      const rows = await extractPdfRows(file);
+      const text = rows
+        .map((row) =>
+          [...row.items]
+            .sort((a, b) => a.x - b.x)
+            .map((item) => item.str)
+            .join(' ')
+        )
+        .join('\n');
+      if (!text.trim()) {
+        if (statusEl) {
+          statusEl.textContent =
+            'El PDF no tiene texto legible (probablemente es un escaneo). Sube una captura o pega el texto de la intranet.';
+        }
+        return;
+      }
+      updateImportPreview(text);
+      const textarea = document.getElementById('import-textarea');
+      if (textarea) textarea.value = text;
+      if (statusEl) statusEl.textContent = 'PDF leído. Revisa la vista previa abajo:';
+    } catch {
+      if (statusEl) {
+        statusEl.textContent = 'No se pudo leer el PDF. Sube una captura o pega el texto de la intranet.';
+      }
+    }
   }
 
   async function runOcrOnImageFile(file) {
@@ -4374,6 +5245,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const course = state.courses.find((c) => c.id === t.dataset.courseId);
       if (!course) return;
 
+      if (action === 'edit-course-room') {
+        course.room = t.value.trim();
+        saveState();
+        return;
+      }
+
       if (action === 'edit-simulated-grade') {
         const unit = course.units.find((u) => u.id === t.dataset.unitId);
         const ev = unit?.evals.find((item) => item.id === t.dataset.evalId);
@@ -4515,6 +5392,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         }
         saveState();
         renderSidebarAndNav();
+        refreshAttendanceUi(course.id);
       }
     });
 
@@ -4568,7 +5446,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (target.id === 'screenshot-file-input') {
         const file = target.files?.[0];
         target.value = '';
-        if (file) runOcrOnImageFile(file);
+        if (!file) return;
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        if (isPdf) runPdfImportOnNotes(file);
+        else runOcrOnImageFile(file);
       } else if (target.id === 'att-screenshot-input') {
         const file = target.files?.[0];
         target.value = '';
@@ -4578,10 +5459,49 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const cId = target.dataset.courseId;
         target.value = '';
         if (file) runAttendanceOcrOnImageFile(file, cId);
+      } else if (target.id === 'course-schedule-pdf-input') {
+        const file = target.files?.[0];
+        const cId = target.dataset.courseId;
+        target.value = '';
+        if (file) handleSchedulePdfImport(cId, file);
       } else if (target.id === 'import-json-input') {
         const file = target.files?.[0];
         target.value = '';
         await handleImportJson(file);
+      } else if (
+        target.dataset.action === 'att-edit-start' ||
+        target.dataset.action === 'att-edit-end' ||
+        target.dataset.action === 'att-edit-range-start' ||
+        target.dataset.action === 'att-edit-range-end'
+      ) {
+        const course = state.courses.find((c) => c.id === target.dataset.courseId);
+        if (!course) return;
+        course.attendance = course.attendance || {
+          enabled: true,
+          minPct: 80,
+          attended: 0,
+          held: 0,
+          totalEstimated: null
+        };
+        const action = target.dataset.action;
+        if (action === 'att-edit-start') {
+          course.attendance.startDate = target.value || '';
+        } else if (action === 'att-edit-end') {
+          course.attendance.endDate = target.value || '';
+        } else {
+          const day = target.dataset.day;
+          const idx = parseInt(target.dataset.idx, 10);
+          const schedule = course.attendance.schedule || (course.attendance.schedule = {});
+          if (schedule[day] && schedule[day][idx]) {
+            if (action === 'att-edit-range-start') {
+              schedule[day][idx].start = target.value;
+            } else {
+              schedule[day][idx].end = target.value;
+            }
+          }
+        }
+        saveState();
+        refreshAttendanceUi(target.dataset.courseId);
       } else if (
         target.dataset.action === 'edit-simulated-grade' ||
         target.dataset.action === 'edit-sub-simulated-grade'
@@ -4753,35 +5673,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }
           saveState();
           renderAll();
-          break;
-        }
-
-        case 'new-course': {
-          const name = prompt('Nombre del nuevo ramo:', 'Nuevo Ramo');
-          if (!name) return;
-          const created = {
-            id: uid(),
-            name: name.trim(),
-            passMark: 3.95,
-            units: [
-              {
-                id: uid(),
-                name: 'Evaluaciones del Ramo',
-                weight: 100,
-                exigible: true,
-                evals: [
-                  { id: uid(), name: 'Evaluación 1', date: '', weight: 35, grade: null },
-                  { id: uid(), name: 'Evaluación 2', date: '', weight: 35, grade: null },
-                  { id: uid(), name: 'Evaluación 3', date: '', weight: 30, grade: null }
-                ]
-              }
-            ],
-            acumOpcional: { enabled: false, weight: 30, grade: null, date: '' },
-            attendance: { enabled: false, minPct: 80, attended: 0, held: 0, totalEstimated: null }
-          };
-          state.courses.unshift(created);
-          saveState();
-          navigateTo('promedios', created.id);
           break;
         }
 
@@ -4959,18 +5850,168 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
         case 'att-present':
           if (!course) return;
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
           course.attendance.attended += 1;
           course.attendance.held += 1;
           saveState();
-          refreshCourseComputedUI(course.id);
+          refreshAttendanceUi(course.id);
           break;
 
         case 'att-absent':
           if (!course) return;
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
           course.attendance.held += 1;
           saveState();
-          refreshCourseComputedUI(course.id);
+          refreshAttendanceUi(course.id);
           break;
+
+        case 'toggle-manual-schedule':
+          manualScheduleOpen = !manualScheduleOpen;
+          renderAll();
+          break;
+
+        case 'set-import-tab':
+          importTab = btn.dataset.tab === 'texto' ? 'texto' : 'captura';
+          renderAll();
+          break;
+
+        case 'toggle-day-chip': {
+          if (!course) return;
+          const day = btn.dataset.day;
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
+          course.attendance.schedule = course.attendance.schedule || {};
+          if (course.attendance.schedule[day]) {
+            delete course.attendance.schedule[day];
+          } else {
+            course.attendance.schedule[day] = [{ start: '08:30', end: '09:30' }];
+          }
+          saveState();
+          refreshAttendanceUi(course.id);
+          break;
+        }
+
+        case 'att-add-range': {
+          if (!course) return;
+          const day = btn.dataset.day;
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
+          course.attendance.schedule = course.attendance.schedule || {};
+          const list = course.attendance.schedule[day] || (course.attendance.schedule[day] = []);
+          const last = list[list.length - 1];
+          const lastEnd =
+            last && typeof last === 'object'
+              ? typeof last.end === 'number'
+                ? last.end
+                : parseTimeToMinutes(last.end)
+              : null;
+          const start = lastEnd !== null ? lastEnd + 10 : 510;
+          list.push({ start: minutesToTime(start), end: minutesToTime(start + 60) });
+          saveState();
+          refreshAttendanceUi(course.id);
+          break;
+        }
+
+        case 'att-remove-range': {
+          if (!course) return;
+          const day = btn.dataset.day;
+          const idx = parseInt(btn.dataset.idx, 10);
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
+          const schedule = course.attendance.schedule || {};
+          if (schedule[day]) {
+            schedule[day].splice(idx, 1);
+            if (schedule[day].length === 0) delete schedule[day];
+          }
+          saveState();
+          refreshAttendanceUi(course.id);
+          break;
+        }
+
+        case 'apply-schedule-import': {
+          if (!pendingScheduleImport) break;
+          const { courseId, parsed } = pendingScheduleImport;
+          let applied = 0;
+          parsed.forEach((pc, i) => {
+            const checkbox = document.getElementById(`sched-import-${i}`);
+            if (!checkbox || !checkbox.checked) return;
+            const target = state.courses.find((c) => normalizeMatchKey(c.name) === pc.key);
+            if (!target) return;
+            target.attendance = target.attendance || {
+              enabled: true,
+              minPct: 80,
+              attended: 0,
+              held: 0,
+              totalEstimated: null
+            };
+            target.attendance.schedule = {};
+            SCHEDULE_DAYS.forEach(({ key }) => {
+              const ranges = pc.days[key];
+              if (ranges && ranges.length > 0) {
+                target.attendance.schedule[key] = ranges.map(([start, end]) => ({
+                  start,
+                  end
+                }));
+              }
+            });
+            if (pc.room && !target.room) target.room = pc.room;
+            applied += 1;
+          });
+          pendingScheduleImport = null;
+          const previewEl = document.getElementById('schedule-import-preview');
+          if (previewEl) {
+            previewEl.hidden = true;
+            previewEl.style.display = 'none';
+            previewEl.innerHTML = '';
+          }
+          saveState();
+          if (applied > 0) {
+            showCloudBanner(`Horario aplicado a ${applied} ramo${applied === 1 ? '' : 's'}.`, 'ok');
+            refreshAttendanceUi(courseId);
+          } else {
+            showCloudBanner('No se aplicó ningún horario.', 'warn');
+            renderAll();
+          }
+          break;
+        }
+
+        case 'discard-schedule-import': {
+          pendingScheduleImport = null;
+          const previewEl = document.getElementById('schedule-import-preview');
+          if (previewEl) {
+            previewEl.hidden = true;
+            previewEl.style.display = 'none';
+            previewEl.innerHTML = '';
+          }
+          break;
+        }
 
         case 'apply-selected-attendance':
         case 'apply-detected-attendance': {
@@ -5348,7 +6389,16 @@ if (typeof module !== 'undefined' && module.exports) {
     UtalcaParser,
     getDefaultCourses,
     findBestMatchingCourse,
-    extractAttendanceData
+    extractAttendanceData,
+    parseTimeToMinutes,
+    minutesToTime,
+    normalizeSchedule,
+    normalizeRangeList,
+    mergeRangesForDisplay,
+    estimateScheduleTotals,
+    parseSchedulePdfText,
+    parseSchedulePdfRows,
+    SCHEDULE_DAYS
   });
   if (appTestExports) Object.assign(module.exports, appTestExports);
 }
