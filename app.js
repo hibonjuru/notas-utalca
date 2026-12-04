@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1171,11 +1171,13 @@ function extractAttendanceData(text, targetCourseId = null, courseList = null) {
    Controlador de Interfaz (Navegación Minimalista Estilo Intranet Utalca)
    ========================================================================== */
 
+// Puente para exponer helpers del controlador a los tests en Node.
+let appTestExports = null;
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let state = {
     courses: []
   };
-
   let currentUser = null;
   let stateVersion = 0;
   let remoteSaveTimer = null;
@@ -1634,6 +1636,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     scheduleRemoteSave(immediate);
   }
 
+  // Guardado diferido para ediciones rápidas (notas provisionales):
+  // evita escribir caché + sync remoto en cada tecla.
+  let simSaveTimer = null;
+  function scheduleSimulatedSave() {
+    if (simSaveTimer) clearTimeout(simSaveTimer);
+    simSaveTimer = setTimeout(() => {
+      simSaveTimer = null;
+      saveState();
+    }, 500);
+  }
+
   function parseBackupText(text) {
     const trimmed = String(text || '').trim();
     if (!trimmed) throw new Error('El respaldo está vacío.');
@@ -2013,6 +2026,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return `Necesitas ${fmtGrade(needed, 1)}`;
   }
 
+  function neededBadgeHtml(needed, passMark, small = false) {
+    if (needed === null || needed === undefined) return '';
+    const sizeStyle = small
+      ? 'style="font-size:0.68rem;padding:0.1rem 0.35rem;"'
+      : '';
+    if (needed > 7.0) {
+      return `<span class="badge badge-neutral" ${sizeStyle}>Pendiente</span>`;
+    }
+    const cls = neededBadgeClass(needed, passMark);
+    return `<span class="badge ${cls}" ${sizeStyle}>Necesitas: ${fmtGrade(Math.max(1.0, needed), 1)}</span>`;
+  }
+
   function historyStateFor(section, courseId, index, from = null) {
     return {
       notasUtalca: true,
@@ -2024,8 +2049,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   function applyHistoryState(state) {
+    const newCourseId = state.courseId || null;
+    if (newCourseId !== selectedCourseId) openSubnotes.clear();
     currentSection = state.section || 'home';
-    selectedCourseId = state.courseId || null;
+    selectedCourseId = newCourseId;
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
     courseEditMode = false;
@@ -2055,6 +2082,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const normalizedCourseId = courseId || null;
     const changed = currentSection !== section || selectedCourseId !== normalizedCourseId;
     const previous = { section: currentSection, courseId: selectedCourseId };
+    if (normalizedCourseId !== selectedCourseId) openSubnotes.clear();
     currentSection = section;
     selectedCourseId = normalizedCourseId;
     isDeleteModePromedios = false;
@@ -2066,11 +2094,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (historyInitialized && changed) {
       const parentIndex = Number(history.state && history.state.index);
       historyIndex = (Number.isFinite(parentIndex) ? parentIndex : 0) + 1;
-      history.pushState(
-        historyStateFor(section, normalizedCourseId, historyIndex, previous),
-        '',
-        location.href
-      );
+      const entry = historyStateFor(section, normalizedCourseId, historyIndex, previous);
+      if (normalizedCourseId) {
+        // Detalle de ramo: apilable para que el gesto nativo vuelva a la lista.
+        history.pushState(entry, '', location.href);
+      } else {
+        // Vista raíz (pestañas): no acumula historial de retroceso.
+        history.replaceState(entry, '', location.href);
+      }
     }
   }
 
@@ -2169,7 +2200,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   function applyStagger(container) {
     const items = container.querySelectorAll(
-      '.circle-item, .unit-block, .account-card, .account-section, .account-actions, .upload-tile'
+      '.circle-item, .account-card, .account-section, .account-actions, .upload-tile'
     );
     items.forEach((item, index) => {
       item.style.setProperty('--i', String(Math.min(index, 5)));
@@ -2505,21 +2536,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   function renderReadOnlyUnitBadges(unit, uSt, passMark) {
-    const badges = [];
-    if (unit.exigible) {
-      badges.push(`<span class="badge badge-neutral">Exigible ≥ ${passMark}</span>`);
-    }
-    if (!uSt.isWeightValid) {
-      badges.push(
-        `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span>`
-      );
-    } else {
-      badges.push(`<span class="badge badge-ok">100%</span>`);
-    }
-    if (unitHasSimulatedGrades(unit)) {
-      badges.push(`<span class="badge badge-warn">Simulada</span>`);
-    }
-    return `${badges.join(' ')} ${renderUnitSummaryPills(uSt, passMark)}`;
+    const simBadge = unitHasSimulatedGrades(unit)
+      ? `<span class="badge badge-warn">Simulada</span>`
+      : '';
+    return `${unitWeightBadgesHtml(unit, uSt, passMark, simBadge)} ${renderUnitSummaryPills(uSt, passMark)}`;
   }
 
   function refreshReadOnlyUnitBadges(course, unitId) {
@@ -2944,7 +2964,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                     </div>
                     <div class="ro-eval-date">${ev.date ? escapeHtml(ev.date) : ''}</div>
                     <div class="eval-meta" data-eval-meta="${course.id}-${unit.id}-${ev.id}">
-                      ${renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark, course.id, unit.id)}
+                      ${renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark)}
                     </div>
                   </div>
                   <button
@@ -3092,7 +3112,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ${renderOfficialGradeBadge(course)}
 
       <div class="course-kpi-row" data-course-kpis="${course.id}">
-        ${renderCourseKpisInner(st)}
+        ${renderKpisForRead(course, st)}
       </div>
 
       ${unitsHtml}
@@ -3117,7 +3137,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     `;
   }
 
-  function renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark, courseId, unitId) {
+  function renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark) {
     const parts = [];
     if (isMultiUnit) {
       parts.push(`<span>(${ec.courseSharePct}% del ramo)</span>`);
@@ -3147,11 +3167,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             ec.contribUnitPts
           )}</span>`
         );
-      } else if (ec.neededUniform !== null) {
-        const cls = neededBadgeClass(ec.neededUniform, passMark);
-        parts.push(
-          `<span class="badge ${cls}">Necesitas: ${fmtGrade(Math.max(1.0, ec.neededUniform), 1)}</span>`
-        );
+      } else {
+        parts.push(neededBadgeHtml(ec.neededUniform, passMark));
       }
     }
 
@@ -3248,27 +3265,36 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       parts.push(
         `<span style="color:var(--text-soft);font-weight:600;">+${fmtPoints(subEc.contribUnitPts)}</span>`
       );
-    } else if (subEc.neededUniform !== null) {
-      const cls = neededBadgeClass(subEc.neededUniform, passMark);
-      parts.push(
-        `<span class="badge ${cls}" style="font-size:0.68rem;padding:0.1rem 0.35rem;">Necesitas: ${fmtGrade(Math.max(1.0, subEc.neededUniform), 1)}</span>`
-      );
+    } else {
+      parts.push(neededBadgeHtml(subEc.neededUniform, passMark, true));
     }
     return parts.join(' ');
   }
 
-  function renderUnitBadgesInner(unit, uSt, passMark, courseId) {
-    let html = '';
+  function unitWeightBadgesHtml(unit, uSt, passMark, extra = '') {
+    const parts = [];
     if (unit.exigible) {
-      html += `<span class="badge badge-neutral">Exigible ≥ ${passMark}</span> `;
+      parts.push(`<span class="badge badge-neutral">Exigible ≥ ${passMark}</span>`);
     }
     if (!uSt.isWeightValid) {
-      html += `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span> `;
-      html += `<button type="button" class="btn btn-sm" style="min-height:22px;padding:0.1rem 0.45rem;font-size:0.68rem;" data-action="normalize-unit-weights" data-course-id="${courseId}" data-unit-id="${unit.id}">Ajustar a 100%</button>`;
+      parts.push(
+        `<span class="badge badge-warn">Suma ${uSt.rawTotalWeight}% (debe sumar ${uSt.expectedUnitSum}%)</span>`
+      );
     } else {
-      html += `<span class="badge badge-ok">100%</span>`;
+      parts.push(`<span class="badge badge-ok">100%</span>`);
     }
-    return html;
+    if (extra) parts.push(extra);
+    return parts.join(' ');
+  }
+
+  function renderUnitBadgesInner(unit, uSt, passMark, courseId) {
+    const simBadge = unitHasSimulatedGrades(unit)
+      ? `<span class="badge badge-warn">Simulada</span>`
+      : '';
+    const fixBtn = !uSt.isWeightValid
+      ? ` <button type="button" class="btn btn-sm" style="min-height:22px;padding:0.1rem 0.45rem;font-size:0.68rem;" data-action="normalize-unit-weights" data-course-id="${courseId}" data-unit-id="${unit.id}">Ajustar a 100%</button>`
+      : '';
+    return `${unitWeightBadgesHtml(unit, uSt, passMark, simBadge)}${fixBtn}`;
   }
 
   /* ==========================================================================
@@ -3847,7 +3873,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const isMultiUnit = course.units.length > 1;
 
     const kpiEl = document.querySelector(`[data-course-kpis="${courseId}"]`);
-    if (kpiEl) kpiEl.innerHTML = renderCourseKpisInner(st);
+    if (kpiEl) kpiEl.innerHTML = renderKpisForRead(course, st);
 
     course.units.forEach((u, idx) => {
       const uSt = st.unitStats[idx];
@@ -3865,9 +3891,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             ev,
             ec,
             isMultiUnit,
-            st.passMark,
-            courseId,
-            u.id
+            st.passMark
           );
         }
 
@@ -4008,6 +4032,77 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Carga de librerías pesadas (pdf.js y Tesseract) con un único punto de
+  // entrada, caché de promesa y fallback: primero el vendor local del repo
+  // (funciona offline con la PWA) y si falla, el CDN.
+  // -------------------------------------------------------------------------
+  const scriptLoadPromises = new Map();
+  let pdfJsReady = null;
+  let tesseractReady = null;
+
+  function loadScript(src) {
+    if (scriptLoadPromises.has(src)) return scriptLoadPromises.get(src);
+    const promise = new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[data-lib="${src}"]`);
+      if (existing) {
+        resolve();
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.dataset.lib = src;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
+      document.head.appendChild(s);
+    }).catch((error) => {
+      scriptLoadPromises.delete(src);
+      throw error;
+    });
+    scriptLoadPromises.set(src, promise);
+    return promise;
+  }
+
+  async function loadWithFallback(localSrc, cdnSrc) {
+    try {
+      await loadScript(localSrc);
+    } catch {
+      await loadScript(cdnSrc);
+    }
+  }
+
+  function ensurePdfJs() {
+    if (window.pdfjsLib) return Promise.resolve();
+    if (pdfJsReady) return pdfJsReady;
+    pdfJsReady = (async () => {
+      let usedLocal = true;
+      try {
+        await loadScript('vendor/pdf.min.js');
+      } catch {
+        usedLocal = false;
+        await loadScript(
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
+        );
+      }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = usedLocal
+        ? 'vendor/pdf.worker.min.js'
+        : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    })();
+    return pdfJsReady;
+  }
+
+  function ensureTesseract() {
+    if (window.Tesseract) return Promise.resolve();
+    if (tesseractReady) return tesseractReady;
+    tesseractReady = (async () => {
+      await loadWithFallback(
+        'vendor/tesseract.min.js',
+        'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
+      );
+    })();
+    return tesseractReady;
+  }
+
   async function runOcrOnImageFile(file) {
     if (!file) return;
     const statusEl = document.getElementById('ocr-status');
@@ -4018,15 +4113,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
 
     try {
-      if (!window.Tesseract) {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-          s.onload = resolve;
-          s.onerror = reject;
-          document.head.appendChild(s);
-        });
-      }
+      await ensureTesseract();
       const enhancedBlob = await preprocessImageForOcr(file);
       const result = await window.Tesseract.recognize(enhancedBlob, 'spa+eng', {
         logger: (m) => {
@@ -4071,17 +4158,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (isPdf) {
         if (!window.pdfjsLib) {
           if (statusEl) statusEl.textContent = 'Cargando lector de PDF...';
-          await new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-            s.onload = () => {
-              window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-              resolve();
-            };
-            s.onerror = reject;
-            document.head.appendChild(s);
-          });
+          await ensurePdfJs();
         }
         if (statusEl) statusEl.textContent = 'Leyendo documento PDF de la Utalca...';
         const buffer = await file.arrayBuffer();
@@ -4113,15 +4190,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         }
         text = pdfText;
       } else {
-        if (!window.Tesseract) {
-          await new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-            s.onload = resolve;
-            s.onerror = reject;
-            document.head.appendChild(s);
-          });
-        }
+        await ensureTesseract();
         const enhancedBlob = await preprocessImageForOcr(file);
         const result = await window.Tesseract.recognize(enhancedBlob, 'spa+eng', {
           logger: (m) => {
@@ -4139,15 +4208,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       // detectó nada, se renderizan las páginas y se intenta OCR.
       if (isPdf && detected.length === 0 && pdf) {
         if (statusEl) statusEl.textContent = 'El PDF no tiene texto legible; leyendo con OCR...';
-        if (!window.Tesseract) {
-          await new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-            s.onload = resolve;
-            s.onerror = reject;
-            document.head.appendChild(s);
-          });
-        }
+        await ensureTesseract();
 
         let ocrText = '';
         const maxPages = Math.min(pdf.numPages, 3);
@@ -4319,7 +4380,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         if (actions) actions.hidden = g === null;
         const label = card?.querySelector('[data-sim-label]');
         if (label) label.textContent = g !== null ? 'Nota provisional' : 'Nota';
-        saveState();
+        scheduleSimulatedSave();
         refreshSimulationKpis(course);
         refreshReadOnlyUnitBadges(course, t.dataset.unitId);
         return;
@@ -4360,7 +4421,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }
         }
 
-        saveState();
+        scheduleSimulatedSave();
         refreshSimulationKpis(course);
         refreshReadOnlyUnitBadges(course, t.dataset.unitId);
         return;
@@ -4479,6 +4540,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         ) {
           saveState(true);
           refreshCourseComputedUI(t.dataset.courseId);
+        } else if (
+          t.dataset.action === 'edit-simulated-grade' ||
+          t.dataset.action === 'edit-sub-simulated-grade'
+        ) {
+          if (simSaveTimer) {
+            clearTimeout(simSaveTimer);
+            simSaveTimer = null;
+          }
+          saveState(true);
         }
       },
       true
@@ -4783,25 +4853,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         case 'close-subdivide-modal':
           closeSubdivideModal();
           break;
-
-        case 'unsubdivide-eval': {
-          const unit = course?.units.find((u) => u.id === btn.dataset.unitId);
-          const ev = unit?.evals.find((e) => e.id === btn.dataset.evalId);
-          if (!ev || !ev.subEvals) return;
-          if (confirm('¿Quitar la subdivisión y volver a una sola nota general para esta evaluación?')) {
-            const graded = ev.subEvals.map((s) => normalizeGrade(s.grade)).filter((g) => g !== null);
-            if (graded.length > 0) {
-              const avg = graded.reduce((a, b) => a + b, 0) / graded.length;
-              ev.grade = Math.round(avg * 100) / 100;
-            } else {
-              ev.grade = null;
-            }
-            delete ev.subEvals;
-            saveState();
-            renderAll();
-          }
-          break;
-        }
 
         case 'add-subeval': {
           const unit = course?.units.find((u) => u.id === btn.dataset.unitId);
@@ -5220,10 +5271,19 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
   }
 
   document.addEventListener('DOMContentLoaded', boot);
+
+  // Exponer helpers puros para los tests en Node.
+  appTestExports = {
+    nextSubEvalName,
+    simulatedGradeCount,
+    courseWithSimulatedGrades,
+    unitHasSimulatedGrades,
+    isPlaceholderUnit
+  };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
+  Object.assign(module.exports, {
     normalizeGrade,
     computeUnitStats,
     computeCourseStats,
@@ -5233,5 +5293,6 @@ if (typeof module !== 'undefined' && module.exports) {
     getDefaultCourses,
     findBestMatchingCourse,
     extractAttendanceData
-  };
+  });
+  if (appTestExports) Object.assign(module.exports, appTestExports);
 }

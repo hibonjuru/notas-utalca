@@ -74,7 +74,12 @@ La `anon key` es pública por diseño. **Nunca** pongas la `service_role` en el 
 - No hay recuperación automática de contraseña porque no se pide email real.
   Si olvidas la contraseña, el administrador debe restablecerla desde Supabase.
 - No hay eliminación de cuenta desde la UI; sí “borrar todos mis ramos”.
-- No hay offline real. La app necesita internet para Supabase.
+- No hay offline real para cuentas Supabase. La app necesita internet para
+  iniciar sesión y sincronizar, pero una vez cargada sigue funcionando con la
+  caché local. El lector de PDF (`vendor/pdf.min.js` + worker) y el script de
+  OCR (`vendor/tesseract.min.js`) se sirven desde el propio sitio con fallback
+  a CDN; el worker de OCR y los datos de idioma siguen bajando del CDN de
+  Tesseract.
 - El estado se guarda completo como JSONB. Si dos dispositivos editan exactamente al mismo tiempo
   puede aparecer un conflicto; se avisa y se puede recargar desde la nube. La app intenta aplicar
   automáticamente los cambios remotos cuando no hay ediciones locales pendientes.
@@ -95,16 +100,8 @@ Si no lo haces, igual funciona con polling cada 4 segundos.
 
 ## Publicar en GitHub Pages
 
-El repositorio aún no existe en GitHub. La carpeta local ya está inicializada como
-repositorio Git con commits y el remoto configurado. Solo falta crear el repositorio
-remoto y hacer push:
-
-```bash
-cd C:\Users\SexPC\Documents\Utalca\OrganizadorGitHub
-git push -u origin main
-```
-
-Si empiezas desde cero en otra copia:
+El repositorio vive en <https://github.com/hibonjuru/notas-utalca> y publica
+automáticamente con GitHub Pages en la rama `main`.
 
 ```bash
 git init -b main
@@ -125,23 +122,33 @@ En GitHub:
 El archivo `.nojekyll` evita que GitHub Pages procese el sitio con Jekyll.
 Las rutas del proyecto son relativas, así que funcionan bajo el subpath del repo.
 
-### Cache de GitHub Pages
+### Cache de GitHub Pages y checklist de release
 
 GitHub Pages puede cachear assets por algunos minutos. Los scripts y estilos
-llevan `?v=1`; cuando cambies `app.js`, `styles.css`, `auth.js`, etc., sube ese
-número en `index.html` para forzar la recarga.
+llevan `?v=N`; cuando cambies `app.js` o `styles.css`, sube ese número en
+`index.html` para forzar la recarga. Antes de publicar una versión:
+
+1. Bump `APP_VERSION` en `app.js` y el `?v=` de `app.js`/`styles.css` en `index.html`.
+2. Si cambió el userscript, bump `@version` **y** `SCRIPT_VERSION` en
+   `utalmatico-sync.user.js`; luego corre `node tools/check-userscript.js --write`
+   para regenerar `utalmatico-sync.meta.js`.
+3. Corre los tests: `node test_app.js`, `node test_userscript.js`,
+   `node tools/check-userscript.js`.
+4. Commit, push y verifica el live unos 40 segundos después:
+   el HTML debe referenciar los `?v=` nuevos y el `app.js` remoto debe contener
+   los cambios.
 
 ## Tests
 
 ```bash
-node test_app.js
-node --check app.js
-node --check auth_utils.js
-node --check cloud.js
-node --check auth.js
+node test_app.js           # motor, parser, sub-notas y simulaciones
+node test_userscript.js    # parser Utalca y helpers del userscript
+node tools/check-userscript.js          # sincronía de versiones userscript/meta
+node --check app.js && node --check auth_utils.js && node --check cloud.js
+node --check auth.js && node --check theme.js && node --check utalmatico-sync.user.js
 ```
 
-El workflow `.github/workflows/tests.yml` ejecuta lo mismo en cada push/PR.
+El workflow `.github/workflows/tests.yml` ejecuta todo esto en cada push/PR.
 
 ## Copia local de seguridad
 
@@ -202,6 +209,19 @@ Si el portal no permite leer los detalles desde la lista, abre un ramo y usa
 El script no guarda RUT ni contraseña. Si Utalmático cambia su HTML, el parser
 puede necesitar ajustes.
 
+## Notas provisionales (simulación)
+
+En la vista de lectura, las evaluaciones y sub-notas sin nota tienen un campo
+para escribir una **nota provisional**:
+
+- La nota provisional se marca en ámbar y nunca se guarda como nota real.
+- Confírmala con **✓** para convertirla en nota oficial, o descártala con **✕**.
+- Mientras haya provisionales, el KPI muestra **Nota real** y **Nota simulada**,
+  y la unidad muestra el badge **Simulada**.
+- Las provisionales se guardan y sincronizan con Supabase igual que el resto
+  (decisión de producto: permiten continuar la simulación en otro dispositivo).
+  Se limpian automáticamente al confirmarlas, descartarlas o escribir la nota real.
+
 ## Tema claro y oscuro
 
 La app detecta el modo del dispositivo con `prefers-color-scheme` y además permite
@@ -230,11 +250,15 @@ styles.css                 estilos de login, cuenta y app
 app.js                     motor de cálculo + UI
 theme.js                   detección y selector de tema
 utalmatico-sync.user.js    usuarioscript para sincronizar notas desde Utalmático
+utalmatico-sync.meta.js    metadatos de autoactualización (generado)
 auth_utils.js              normalización de RUT y contraseña
 cloud.js                   adaptador Supabase / demo
 cloud-config.js            URL y anon key públicas
 auth.js                    formulario de login/registro/configuración
 supabase/schema.sql        tablas, RLS y trigger
-test_app.js                tests del motor + RUT
+vendor/                    pdf.js y Tesseract locales (fallback a CDN)
+tools/check-userscript.js  valida/regenera la versión del userscript
+test_app.js                tests del motor + RUT + simulaciones
+test_userscript.js         tests del parser Utalca del userscript
 .github/workflows/tests.yml CI
 ```

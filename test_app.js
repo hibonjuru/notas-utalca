@@ -1,4 +1,10 @@
 const assert = require('assert');
+
+// Stubs mínimos para que el controlador de UI (bloque de navegador) se defina
+// en Node y exponga sus helpers puros vía appTestExports.
+global.window = { matchMedia: () => ({ matches: false }) };
+global.document = { addEventListener() {} };
+
 const {
   normalizeGrade,
   computeUnitStats,
@@ -8,7 +14,12 @@ const {
   UtalcaParser,
   getDefaultCourses,
   findBestMatchingCourse,
-  extractAttendanceData
+  extractAttendanceData,
+  nextSubEvalName,
+  simulatedGradeCount,
+  courseWithSimulatedGrades,
+  unitHasSimulatedGrades,
+  isPlaceholderUnit
 } = require('./app.js');
 const {
   normalizeRut,
@@ -264,4 +275,87 @@ assert.strictEqual(acumPending.isComplete, true);
 assert.strictEqual(acumPending.acumPending, true);
 assert.strictEqual(acumPending.neededInAcum, 5.0);
 
-console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR y parser Utalca pasaron con éxito.');
+// 10. nextSubEvalName: sigue el patrón de las sub-notas existentes
+const evTaller = {
+  name: 'Tareas de resolución de problemas',
+  subEvals: [
+    { id: 't1', name: 'Taller 1', grade: 3.9 },
+    { id: 't2', name: 'Taller 2', grade: 5.5 }
+  ]
+};
+assert.strictEqual(nextSubEvalName(evTaller), 'Taller 3');
+
+const evControl = {
+  name: 'Control, Quiz',
+  subEvals: [
+    { id: 'c1', name: 'Control 1', grade: 3.1 },
+    { id: 'c2', name: 'Control 2', grade: 4.9 },
+    { id: 'c3', name: 'Control 3', grade: 3.0 },
+    { id: 'c4', name: 'Control 4', grade: 1.7 }
+  ]
+};
+assert.strictEqual(nextSubEvalName(evControl), 'Control 5');
+
+// Sin sub-notas: deriva del nombre de la evaluación
+const evNuevo = { name: 'Prueba escrita', subEvals: [] };
+assert.strictEqual(nextSubEvalName(evNuevo), 'Prueba escrita 1');
+
+// 11. Simulaciones: conteo, proyección y detección por unidad
+const courseSim = {
+  id: 'c-sim',
+  name: 'Ramo con simulaciones',
+  passMark: 3.95,
+  units: [
+    {
+      id: 'u-sim',
+      name: 'Única',
+      weight: 100,
+      exigible: true,
+      evals: [
+        { id: 'e-s1', name: 'Prueba', weight: 40, grade: null, simulatedGrade: 4.5 },
+        { id: 'e-s2', name: 'Tarea', weight: 30, grade: 5.0 },
+        {
+          id: 'e-s3',
+          name: 'Controles',
+          weight: 30,
+          subEvals: [
+            { id: 's-s1', name: 'Control 1', grade: null, simulatedGrade: 3.2 },
+            { id: 's-s2', name: 'Control 2', grade: 4.8 }
+          ]
+        }
+      ]
+    }
+  ],
+  acumOpcional: { enabled: false, weight: 30, grade: null, date: '' },
+  attendance: { enabled: false, minPct: 80, attended: 0, held: 0, totalEstimated: null }
+};
+assert.strictEqual(simulatedGradeCount(courseSim), 2);
+assert.strictEqual(unitHasSimulatedGrades(courseSim.units[0]), true);
+const projected = courseWithSimulatedGrades(courseSim);
+assert.strictEqual(projected.units[0].evals[0].grade, 4.5);
+assert.strictEqual(projected.units[0].evals[2].subEvals[0].grade, 3.2);
+
+// 12. isPlaceholderUnit: solo la unidad fantasma del parser
+assert.strictEqual(
+  isPlaceholderUnit({
+    name: 'Evaluaciones del Ramo',
+    evals: [{ name: 'Evaluación 1', weight: 100, grade: null }]
+  }),
+  true
+);
+assert.strictEqual(
+  isPlaceholderUnit({
+    name: 'Evaluaciones del Ramo',
+    evals: [{ name: 'Prueba 1', weight: 100, grade: 5.0 }]
+  }),
+  false
+);
+assert.strictEqual(
+  isPlaceholderUnit({
+    name: 'Unidad real',
+    evals: [{ name: 'Evaluación 1', weight: 100, grade: null }]
+  }),
+  false
+);
+
+console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas y simulaciones pasaron con éxito.');

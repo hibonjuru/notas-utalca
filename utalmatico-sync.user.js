@@ -20,6 +20,13 @@
   const APP_URL = 'https://hibonjuru.github.io/notas-utalca/';
   const BUTTON_ID = 'nu-sync-button';
   const PANEL_ID = 'nu-sync-panel';
+  // Rutas conocidas del detalle de evaluaciones en Utalmático.
+  const KNOWN_DETAIL_PATHS = [
+    '/pls/sgc/matico3_log.parcial_detalle',
+    '/pls/sgc/matico2_log.parcial_detalle'
+  ];
+  // Variantes de procedimiento probadas cuando la ruta base no funciona.
+  const DETAIL_PROCEDURE_VARIANTS = ['detalle', 'detalle_parcial', 'parcial', 'notas', 'muestra'];
 
   function uid() {
     return 'u' + Math.random().toString(36).slice(2, 10);
@@ -510,15 +517,13 @@
 
       // Rutas conocidas de Utalmático. La primera es la que usa la lista de
       // parciales de Psicología; las demás son variantes por si cambia.
-      ['/pls/sgc/matico3_log.parcial_detalle', '/pls/sgc/matico2_log.parcial_detalle'].forEach(
-        (route) => urls.push(joinEndpoint(route, params))
-      );
+      KNOWN_DETAIL_PATHS.forEach((route) => urls.push(joinEndpoint(route, params)));
 
       const path = location.pathname;
       const slash = path.lastIndexOf('/');
       const dot = path.lastIndexOf('.');
       const base = dot > slash ? path.slice(0, dot) : path;
-      ['detalle', 'detalle_parcial', 'parcial', 'notas', 'muestra'].forEach((procedure) => {
+      DETAIL_PROCEDURE_VARIANTS.forEach((procedure) => {
         urls.push(joinEndpoint(base + '.' + procedure, params));
       });
       urls.push(joinEndpoint(path, params));
@@ -1212,18 +1217,37 @@
     }
   }
 
-  window.NotasUtalcaSync = {
-    parseCourseList,
-    parseDetailDocument,
-    buildPayload,
-    findCourseListTable,
-    UtalcaParser
-  };
+  // Entorno navegador: registrar API global e inicializar el botón.
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.NotasUtalcaSync = {
+      parseCourseList,
+      parseDetailDocument,
+      buildPayload,
+      findCourseListTable,
+      UtalcaParser
+    };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+    window.addEventListener('load', init);
   }
-  window.addEventListener('load', init);
+
+  // Entorno Node: exportar parsers y helpers puros para los tests.
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      UtalcaParser,
+      normalizeText,
+      normalizeGrade,
+      matchKey,
+      parseCourseList,
+      parseDetailDocument,
+      buildPayload,
+      findCourseListTable,
+      findDetailTable,
+      SCRIPT_VERSION
+    };
+  }
 })();

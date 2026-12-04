@@ -20,7 +20,9 @@ jobs:
           node-version: '22'
 
       - name: Unit tests
-        run: node test_app.js
+        run: |
+          node test_app.js
+          node test_userscript.js
 
       - name: Syntax checks
         run: |
@@ -29,3 +31,7 @@ jobs:
           node --check cloud.js
           node --check auth.js
           node --check theme.js
+          node --check utalmatico-sync.user.js
+
+      - name: Userscript version sync
+        run: node tools/check-userscript.js
