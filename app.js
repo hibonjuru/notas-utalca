@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2845,92 +2845,169 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const unitsHtml = course.units
       .map((unit, uIdx) => {
         const uSt = st.unitStats[uIdx];
-        const evalRowsHtml = unit.evals
+        const evalCardsHtml = unit.evals
           .map((ev, eIdx) => {
             const ec = uSt.evalComputed[eIdx];
             const g = ec.grade;
             const gradeClass = g === null ? '' : g >= passMark ? 'grade-pass' : 'grade-fail';
             const isSub = Boolean(ec.isSubdivided);
-            const subAvgCls = ec.subAvg === null ? '' : ec.subAvg >= passMark ? 'grade-pass' : 'grade-fail';
+            const menuId = `ed-menu-${course.id}-${unit.id}-${ev.id}`;
 
-            const subContainerHtml = isSub
-              ? `
-                <div class="sub-evals-container" data-sub-container="${course.id}-${unit.id}-${ev.id}">
-                  ${renderSubEvalsListHtml(ev, ec, passMark, course.id, unit.id)}
-                </div>
-              `
-              : '';
+            const gradeStatHtml = isSub
+              ? `<div class="ro-stat ${
+                  ec.subAvg === null ? '' : ec.subAvg >= passMark ? 'pass' : 'fail'
+                }">
+                   <small>Nota</small>
+                   <b data-eval-subavg="${course.id}-${unit.id}-${ev.id}">${
+                     ec.subAvg !== null ? fmtGrade(ec.subAvg, 1) : '—'
+                   }</b>
+                 </div>`
+              : `<div class="ro-stat ${
+                  gradeClass ? (g >= passMark ? 'pass' : 'fail') : ''
+                }">
+                   <small>Nota</small>
+                   <input
+                     type="text"
+                     inputmode="decimal"
+                     placeholder=""
+                     class="ed-input ed-grade-input ${gradeClass}"
+                     value="${g !== null ? g : ''}"
+                     aria-label="Nota (1.0 a 7.0)"
+                     data-action="edit-eval-grade"
+                     data-course-id="${course.id}"
+                     data-unit-id="${unit.id}"
+                     data-eval-id="${ev.id}"
+                   />
+                 </div>`;
 
-            const gradeSlotHtml = isSub
+            const menuButtons = isSub
               ? `
-                <div
-                  class="grade-subavg-pill ${subAvgCls}"
-                  data-eval-subavg="${course.id}-${unit.id}-${ev.id}"
-                  title="${ec.subAvg !== null ? `Promedio sub-notas: ${ec.subAvg}` : 'Sin notas ingresadas aún'}"
-                >${ec.subAvg !== null ? fmtGrade(ec.subAvg, 1) : '—'}</div>
-              `
-              : `
-                <input
-                  type="text"
-                  inputmode="decimal"
-                  placeholder=""
-                  class="grade-input ${gradeClass}"
-                  value="${g !== null ? g : ''}"
-                  aria-label="Nota (1.0 a 7.0)"
-                  data-action="edit-eval-grade"
+                <button
+                  type="button"
+                  class="ed-menu-tile"
+                  data-action="add-subeval"
                   data-course-id="${course.id}"
                   data-unit-id="${unit.id}"
                   data-eval-id="${ev.id}"
-                />
+                ><span class="ico">+</span><span>Sub-nota</span></button>
+                <button
+                  type="button"
+                  class="ed-menu-tile"
+                  data-action="open-subdivide-modal"
+                  data-course-id="${course.id}"
+                  data-unit-id="${unit.id}"
+                  data-eval-id="${ev.id}"
+                ><span class="ico">#</span><span>Ajustar cantidad</span></button>
+                <button
+                  type="button"
+                  class="ed-menu-tile"
+                  data-action="unsubdivide-eval"
+                  data-course-id="${course.id}"
+                  data-unit-id="${unit.id}"
+                  data-eval-id="${ev.id}"
+                ><span class="ico">↺</span><span>Quitar subdivisión</span></button>
+                <button
+                  type="button"
+                  class="ed-menu-tile danger"
+                  data-action="delete-eval"
+                  data-course-id="${course.id}"
+                  data-unit-id="${unit.id}"
+                  data-eval-id="${ev.id}"
+                ><span class="ico">×</span><span>Borrar</span></button>
+              `
+              : `
+                <button
+                  type="button"
+                  class="ed-menu-tile"
+                  data-action="open-subdivide-modal"
+                  data-course-id="${course.id}"
+                  data-unit-id="${unit.id}"
+                  data-eval-id="${ev.id}"
+                ><span class="ico">÷</span><span>Subdividir %</span></button>
+                <button
+                  type="button"
+                  class="ed-menu-tile danger"
+                  data-action="delete-eval"
+                  data-course-id="${course.id}"
+                  data-unit-id="${unit.id}"
+                  data-eval-id="${ev.id}"
+                ><span class="ico">×</span><span>Borrar</span></button>
               `;
 
+            const subContainerHtml = isSub
+              ? `<div class="sub-evals-container" data-sub-container="${course.id}-${unit.id}-${ev.id}">
+                   ${renderSubEvalsListHtml(ev, ec, passMark, course.id, unit.id)}
+                 </div>`
+              : '';
+
             return `
-              <div class="eval-row">
-                <div class="eval-info">
-                  <div
-                    class="eval-name-input"
-                    contenteditable="true"
-                    spellcheck="false"
-                    role="textbox"
-                    aria-label="Nombre de evaluación"
-                    data-action="edit-eval-name"
-                    data-course-id="${course.id}"
-                    data-unit-id="${unit.id}"
-                    data-eval-id="${ev.id}"
-                  >${escapeHtml(ev.name)}</div>
-                  <div class="eval-meta" data-eval-meta="${course.id}-${unit.id}-${ev.id}">
-                    ${renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark, course.id, unit.id)}
+              <div class="ro-eval-card ed-eval-card">
+                <div class="ro-eval-top">
+                  <div class="ro-eval-title">
+                    <div class="ed-name-row">
+                      <div
+                        class="ro-eval-name ed-eval-name"
+                        contenteditable="true"
+                        spellcheck="false"
+                        role="textbox"
+                        aria-label="Nombre de evaluación"
+                        data-action="edit-eval-name"
+                        data-course-id="${course.id}"
+                        data-unit-id="${unit.id}"
+                        data-eval-id="${ev.id}"
+                      >${escapeHtml(ev.name)}</div>
+                      <span class="ed-pencil" aria-hidden="true">✎</span>
+                    </div>
+                    <div class="ro-eval-date">${ev.date ? escapeHtml(ev.date) : ''}</div>
+                    <div class="eval-meta" data-eval-meta="${course.id}-${unit.id}-${ev.id}">
+                      ${renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark, course.id, unit.id)}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    class="ro-plus ed-menu-btn"
+                    data-action="toggle-eval-menu"
+                    data-target="${menuId}"
+                    aria-expanded="false"
+                    aria-label="Acciones de la evaluación"
+                  >⋯</button>
                 </div>
-
-                <div class="input-group-compact" title="Porcentaje de la evaluación">
-                  <input
-                    type="text"
-                    inputmode="decimal"
-                    class="pct-input"
-                    value="${ev.weight}"
-                    aria-label="Porcentaje"
-                    data-action="edit-eval-weight"
-                    data-course-id="${course.id}"
-                    data-unit-id="${unit.id}"
-                    data-eval-id="${ev.id}"
-                  />
-                  <span class="pct-symbol">%</span>
+                <div class="ro-stats">
+                  <div class="ro-stat">
+                    <small>Peso</small>
+                    <span class="ed-input-wrap">
+                      <input
+                        type="text"
+                        inputmode="decimal"
+                        class="ed-input ed-weight-input"
+                        value="${ev.weight}"
+                        aria-label="Porcentaje"
+                        data-action="edit-eval-weight"
+                        data-course-id="${course.id}"
+                        data-unit-id="${unit.id}"
+                        data-eval-id="${ev.id}"
+                      />
+                      <span>%</span>
+                    </span>
+                  </div>
+                  ${gradeStatHtml}
                 </div>
-
-                ${gradeSlotHtml}
+                <div class="ed-menu" id="${menuId}" hidden>
+                  <div class="ed-menu-label">Acciones de la evaluación</div>
+                  <div class="ed-menu-grid">${menuButtons}</div>
+                </div>
+                ${subContainerHtml}
               </div>
-              ${subContainerHtml}
             `;
           })
           .join('');
 
         return `
-          <div class="unit-block">
-            <div class="unit-header">
-              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.5rem; min-width:0;">
+          <div class="ro-unit">
+            <div class="ro-unit-head">
+              <div class="ro-unit-title-row">
                 <div
-                  class="unit-title-edit"
+                  class="unit-title-edit ed-unit-title"
                   contenteditable="true"
                   spellcheck="false"
                   role="textbox"
@@ -2942,7 +3019,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 ${
                   isMultiUnit
                     ? `<span class="unit-weight-box" title="Peso de esta unidad en el ramo">
-                        Peso unidad:
+                        Peso:
                         <input
                           type="text"
                           inputmode="decimal"
@@ -2955,20 +3032,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                       </span>`
                     : ''
                 }
+              </div>
+              <div class="ro-unit-badges">
                 <span data-unit-badges="${course.id}-${unit.id}">
                   ${renderUnitBadgesInner(unit, uSt, passMark, course.id)}
                 </span>
-              </div>
-              <div style="font-size:0.78rem;" data-unit-summary="${course.id}-${unit.id}">
-                ${renderUnitSummaryPills(uSt, passMark)}
+                <span data-unit-summary="${course.id}-${unit.id}">
+                  ${renderUnitSummaryPills(uSt, passMark)}
+                </span>
               </div>
             </div>
-
-            <div class="eval-list">
-              ${evalRowsHtml}
-            </div>
-
-            <div style="padding:0.55rem 0.9rem; background:var(--surface-subtle); border-top:1px solid var(--border); display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.4rem;">
+            <div class="ro-cards ed-cards">${evalCardsHtml}</div>
+            <div class="ed-unit-footer">
               <button
                 type="button"
                 class="btn btn-sm"
@@ -3060,7 +3135,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   function renderEvalRowMetaInner(ev, ec, isMultiUnit, passMark, courseId, unitId) {
     const parts = [];
-    if (ev.date) parts.push(`<span>${escapeHtml(ev.date)}</span>`);
     if (isMultiUnit) {
       parts.push(`<span>(${ec.courseSharePct}% del ramo)</span>`);
     }
@@ -3172,38 +3246,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       })
       .join('');
 
-    return `
-      ${subRows}
-      <div class="sub-evals-footer">
-        <div style="display:flex; gap:0.4rem; align-items:center;">
-          <button
-            type="button"
-            class="btn-sub-action"
-            data-action="add-subeval"
-            data-course-id="${courseId}"
-            data-unit-id="${unitId}"
-            data-eval-id="${ev.id}"
-          >+ Agregar sub-nota</button>
-          <button
-            type="button"
-            class="btn-sub-action"
-            data-action="open-subdivide-modal"
-            data-course-id="${courseId}"
-            data-unit-id="${unitId}"
-            data-eval-id="${ev.id}"
-          >Ajustar cantidad</button>
-        </div>
-        <button
-          type="button"
-          class="btn-sub-action"
-          style="color:var(--text-muted);"
-          data-action="unsubdivide-eval"
-          data-course-id="${courseId}"
-          data-unit-id="${unitId}"
-          data-eval-id="${ev.id}"
-        >Quitar subdivisión</button>
-      </div>
-    `;
+    return `${subRows}`;
   }
 
   function renderSubEvalMetaInner(sub, subEc, passMark, courseId, unitId, evalId) {
@@ -3844,6 +3887,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             if (ec.subAvg !== null) {
               subAvgEl.classList.add(ec.subAvg >= st.passMark ? 'grade-pass' : 'grade-fail');
             }
+            const subStatEl = subAvgEl.closest('.ro-stat');
+            if (subStatEl) {
+              subStatEl.classList.remove('pass', 'fail');
+              if (ec.subAvg !== null) {
+                subStatEl.classList.add(ec.subAvg >= st.passMark ? 'pass' : 'fail');
+              }
+            }
           }
 
           ev.subEvals?.forEach((sub, sIdx) => {
@@ -4343,6 +4393,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           if (g !== null) {
             t.classList.add(g >= (course.passMark || 3.95) ? 'grade-pass' : 'grade-fail');
           }
+          const stat = t.closest('.ro-stat');
+          if (stat) {
+            stat.classList.remove('pass', 'fail');
+            if (g !== null) {
+              stat.classList.add(g >= (course.passMark || 3.95) ? 'pass' : 'fail');
+            }
+          }
         } else if (action === 'edit-eval-weight') {
           const parsedW = parseFloat(t.value.replace(',', '.'));
           ev.weight = Number.isNaN(parsedW) ? 0 : Math.max(0, parsedW);
@@ -4524,6 +4581,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           courseEditMode = !courseEditMode;
           renderAll();
           break;
+
+        case 'toggle-eval-menu': {
+          const target = document.getElementById(btn.dataset.target);
+          if (!target) return;
+          const willOpen = target.hidden;
+          document.querySelectorAll('.ed-menu').forEach((menu) => {
+            if (menu !== target) menu.hidden = true;
+          });
+          target.hidden = !willOpen;
+          btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          break;
+        }
 
         case 'toggle-subnotes': {
           const target = document.getElementById(btn.dataset.target);
