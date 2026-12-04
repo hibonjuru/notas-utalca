@@ -532,8 +532,8 @@ const headerReal = {
 const realBlock = {
   y: 0,
   items: [
-    { x: 58, str: '1', h: 8.1 },
-    { x: 77, str: '08:30 - 09:30', h: 8.1 },
+    { x: 58, str: '1', h: 13.5 },
+    { x: 77, str: '08:30 - 09:30', h: 10.8 },
     { x: 149, str: 'CHICO RAMOS CARLOS', h: 6.5 },
     { x: 159, str: 'TECNICAS DE', h: 8.1 },
     { x: 156, str: 'INTERVENCION', h: 8.1 },
@@ -566,5 +566,13 @@ assert.ok(
   !parsedReal.some((c) => /CHICO|DANIEL|EDMUNDO/i.test(c.name)),
   'los docentes no contaminan el nombre del ramo'
 );
+// El encabezado puede no incluir la palabra HORARIO (u orden distinto):
+// los días se detectan por sus nombres exactos.
+const headerNoTitle = {
+  y: 100,
+  items: headerReal.items.filter((item) => item.str !== 'HORARIO')
+};
+const parsedNoTitle = parseSchedulePdfRows([headerNoTitle, realBlock]);
+assert.strictEqual(parsedNoTitle.length, 2, 'detecta los días sin fila HORARIO');
 
 console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas, simulaciones y horario semanal pasaron con éxito.');

@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '37';
+const APP_VERSION = '38';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -640,51 +640,30 @@ function parseSchedulePdfRows(rows) {
   if (all.length === 0) return [];
 
   // 1. Header con nombres de días → ancla X (centro de cada columna).
+  //    Se buscan los nombres exactos en todo el documento (no se exige una
+  //    fila "HORARIO LUNES" concreta), así funcionan también PDFs con otro
+  //    orden de encabezados o con celdas partidas en varias filas.
   const dayNameToKey = {
-    LUNES: 'lun', LUN: 'lun', MARTES: 'mar', MAR: 'mar', 'MIÉRCOLES': 'mie',
-    MIERCOLES: 'mie', MIE: 'mie', JUEVES: 'jue', JUE: 'jue', VIERNES: 'vie',
-    VIE: 'vie', 'SÁBADO': 'sab', SABADO: 'sab', SAB: 'sab'
+    LUNES: 'lun', LUN: 'lun', MARTES: 'mar', MAR: 'mar', MIERCOLES: 'mie',
+    MIE: 'mie', JUEVES: 'jue', JUE: 'jue', VIERNES: 'vie', VIE: 'vie',
+    SABADO: 'sab', SAB: 'sab'
   };
+  const dayToken = (value) =>
+    String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '');
   const dayHeaders = [];
   all.forEach((row) => {
-    const text = (row.items || []).map((i) => i.str).join(' ').toUpperCase();
-    if (text.includes('HORARIO') && text.includes('LUNES')) {
-      (row.items || []).forEach((item) => {
-        const key = dayNameToKey[item.str.toUpperCase()];
-        if (key && !dayHeaders.some((d) => d.key === key)) {
-          dayHeaders.push({ x: item.x, key });
-        }
-      });
-    }
+    (row.items || []).forEach((item) => {
+      const key = dayNameToKey[dayToken(item.str)];
+      if (key && typeof item.x === 'number' && !dayHeaders.some((d) => d.key === key)) {
+        dayHeaders.push({ x: item.x, key });
+      }
+    });
   });
-  if (dayHeaders.length === 0) return [];
-
-  // La fila de docentes aparece justo antes del siguiente bloque y no debe
-  // sumarse al ramo anterior. Son filas sin "|" ni dígitos y sin encabezados.
-  const looksLikeBlockRow = (row) =>
-    (row.items || []).some((item) =>
-      /^\s*\d{0,2}\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*$/.test(
-        String(item.str || '').trim()
-      )
-    );
-  const looksLikeTeacherRow = (row) => {
-    const parts = (row.items || [])
-      .map((item) => String(item.str || '').trim())
-      .filter(Boolean);
-    if (parts.length < 2) return false;
-    const joined = parts.join(' ');
-    if (/HORARIO|LUNES|MARTES|MIÉRCOLES|MIERCOLES|JUEVES|VIERNES|SÁBADO|SABADO/i.test(joined)) {
-      return false;
-    }
-    return parts.every((part) => !part.includes('|') && !/\d/.test(part));
-  };
-  const skipRows = new Set();
-  all.forEach((row, idx) => {
-    if (!looksLikeBlockRow(row) || idx === 0) return;
-    if (!looksLikeBlockRow(all[idx - 1]) && looksLikeTeacherRow(all[idx - 1])) {
-      skipRows.add(idx - 1);
-    }
-  });
+  if (dayHeaders.length < 2) return [];
 
   // El texto de una celda empieza en el borde izquierdo, mientras el header
   // suele estar centrado. Asignamos cada item al día cuyo header esté más cerca.
@@ -705,33 +684,21 @@ function parseSchedulePdfRows(rows) {
   //    "HH:MM - HH:MM") abre una banda; las líneas siguientes acumulan
   //    celdas por día hasta el siguiente bloque.
   const bands = [];
-  all.forEach((row, idx) => {
-    if (skipRows.has(idx)) return;
+  all.forEach((row) => {
     const cells = new Map();
     (row.items || []).forEach((item) => {
       const str = String(item.str || '').trim();
       if (!str) return;
-      // En el PDF de Utalmático el nombre del docente usa una fuente más
-      // pequeña que el nombre del ramo. Se descarta para no contaminar el nombre.
-      if (
-        item.h &&
-        item.h < 7 &&
-        !str.includes('|') &&
-        !/\d/.test(str) &&
-        !/SEMESTRAL/i.test(str)
-      ) {
-        return;
-      }
       const day = dayOf(item.x);
       if (!day) return;
       if (!cells.has(day)) cells.set(day, []);
-      cells.get(day).push(str);
+      cells.get(day).push({ str, h: Number(item.h) || 0 });
     });
 
     let blockRange = null;
-    cells.forEach((lines) => {
+    cells.forEach((items) => {
       if (blockRange) return;
-      const text = lines.join(' ').replace(/\s+/g, ' ').trim();
+      const text = items.map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim();
       const m = text.match(
         /^(?:\d{1,2}\s+)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})(?:\s|$)/
       );
@@ -742,9 +709,9 @@ function parseSchedulePdfRows(rows) {
       bands.push({ blockRange, cells });
     } else if (bands.length > 0) {
       const band = bands[bands.length - 1];
-      cells.forEach((lines, day) => {
+      cells.forEach((items, day) => {
         if (!band.cells.has(day)) band.cells.set(day, []);
-        band.cells.get(day).push(...lines);
+        band.cells.get(day).push(...items);
       });
     }
   });
@@ -754,11 +721,32 @@ function parseSchedulePdfRows(rows) {
   //    venir recortado en bloques intermedios del PDF.
   const resultMap = new Map();
   bands.forEach((band) => {
-    const cellText = (dayKey) =>
-      (band.cells.get(dayKey) || [])
-        .map((l) => l.replace(/\s+/g, ' ').trim())
+    const isBlockMarker = (str) =>
+      /^\d{1,2}$/.test(str) ||
+      /^(?:\d{1,2}\s+)?\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/.test(str);
+    const cellText = (dayKey) => {
+      // La etiqueta del bloque ("1", "08:30 - 09:30") no es contenido del ramo
+      // y además usa una fuente más grande: se excluye antes de comparar
+      // tamaños para no descartar el nombre del curso por error.
+      const items = (band.cells.get(dayKey) || []).filter(
+        (item) => !isBlockMarker(item.str)
+      );
+      const maxH = items.reduce((max, item) => Math.max(max, item.h), 0);
+      return items
+        .filter((item) => {
+          // El docente va en una fuente más pequeña que el nombre del ramo.
+          // Solo se descarta cuando la diferencia es clara dentro de la misma
+          // celda; tipo, sección y sala se conservan por sus "|" o dígitos.
+          if (!maxH || !item.h || maxH - item.h < 0.6) return true;
+          if (item.str.includes('|') || /\d/.test(item.str) || /SEMESTRAL/i.test(item.str)) {
+            return true;
+          }
+          return false;
+        })
+        .map((item) => item.str.replace(/\s+/g, ' ').trim())
         .filter(Boolean)
         .join('\n');
+    };
     SCHEDULE_DAYS.forEach(({ key: dayKey }) => {
       if (dayKey === 'sab' || !band.blockRange) return;
       const text = cellText(dayKey);
@@ -3888,6 +3876,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     };
   }
 
+  function isValidScheduleInput(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    const start = typeof raw.start === 'number' ? raw.start : parseTimeToMinutes(raw.start);
+    const end = typeof raw.end === 'number' ? raw.end : parseTimeToMinutes(raw.end);
+    return start !== null && end !== null && end > start;
+  }
+
   // Timeline B1b: segmentos finos con pausas tipográficas entre bloques.
   function renderDayTimelineB1b(dayKey, ranges) {
     const merged = mergeRangesForDisplay(ranges, 20);
@@ -3923,7 +3918,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         : '<div class="schedule-block-empty">Sin horario configurado. Importa el PDF de Utalmático o configúralo manualmente.</div>';
 
     return `
-      <div class="schedule-block">
+      <div class="schedule-block" data-schedule-block="${course.id}">
         <div class="schedule-block-head">
           <span class="schedule-block-title">Horario actual</span>
           <span class="schedule-block-meta">${attSt.blocksPerWeek > 0 ? `${attSt.blocksPerWeek} bloques/semana` : ''}</span>
@@ -3934,8 +3929,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   function renderManualScheduleBody(course, attSt) {
-    const schedule = attSt.schedule || {};
-    const activeDays = SCHEDULE_DAYS.filter((d) => (schedule[d.key] || []).length > 0);
+    // Se lee el horario tal como está guardado (aunque un bloque esté a medio
+    // editar) para no borrar días por un valor transitorio inválido.
+    const schedule = (course.attendance && course.attendance.schedule) || {};
+    const activeDays = SCHEDULE_DAYS.filter(
+      (d) => Array.isArray(schedule[d.key]) && schedule[d.key].length > 0
+    );
     const chips = SCHEDULE_DAYS.map(
       (d) =>
         `<button type="button" class="day-chip ${(schedule[d.key] || []).length > 0 ? 'active' : ''}" data-action="toggle-day-chip" data-course-id="${course.id}" data-day="${d.key}" title="${d.full}">${d.label}</button>`
@@ -3944,11 +3943,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const editors = activeDays
       .map((d) => {
         const ranges = schedule[d.key] || [];
+        const hasInvalid = ranges.some((r) => !isValidScheduleInput(r));
         const rows = ranges
           .map((r, idx) => {
             const disp = rangeToDisplay(r);
+            const invalid = !isValidScheduleInput(r);
             return `
-              <div class="range-row">
+              <div class="range-row ${invalid ? 'is-invalid' : ''}" data-day="${d.key}">
                 <input type="time" value="${disp.start}" data-action="att-edit-range-start" data-course-id="${course.id}" data-day="${d.key}" data-idx="${idx}" aria-label="${d.full} inicio" />
                 <span class="range-dash">–</span>
                 <input type="time" value="${disp.end}" data-action="att-edit-range-end" data-course-id="${course.id}" data-day="${d.key}" data-idx="${idx}" aria-label="${d.full} fin" />
@@ -3962,6 +3963,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               <span class="day-editor-name">${d.full}</span>
             </div>
             ${rows}
+            <p class="range-warning" ${hasInvalid ? '' : 'hidden'}>Revisa las horas: el fin debe ser después del inicio.</p>
             <button type="button" class="add-range-btn" data-action="att-add-range" data-course-id="${course.id}" data-day="${d.key}">+ Otra hora</button>
           </div>`;
       })
@@ -3978,17 +3980,27 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       </div>`;
   }
 
+  function periodSummaryText(course) {
+    return course.attendance.startDate && course.attendance.endDate
+      ? `${fmtShortDate(course.attendance.startDate)} – ${fmtShortDate(course.attendance.endDate)}`
+      : 'Sin fechas';
+  }
+
+  function periodResultHtml(attSt) {
+    return attSt.estTotal > 0
+      ? `<strong>≈ ${attSt.estTotal} clases</strong><span>· ${attSt.blocksPerWeek} bloques/semana</span><span>· ≈ ${attSt.estTotal} h</span>`
+      : '<span>Configura fechas y horario para estimar las clases del semestre. Los feriados y cancelaciones se corrigen en «Realizadas».</span>';
+  }
+
   function renderPeriodCardInner(course, attSt) {
     return `
-      <div class="period-card">
+      <div class="period-card" data-period-card="${course.id}">
         <div class="period-head">
           <span class="period-icon">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           </span>
           <span class="period-title">Período del ramo</span>
-          <span class="period-summary">
-            ${course.attendance.startDate && course.attendance.endDate ? `${escapeHtml(fmtShortDate(course.attendance.startDate))} – ${escapeHtml(fmtShortDate(course.attendance.endDate))}` : 'Sin fechas'}
-          </span>
+          <span class="period-summary" data-period-summary="${course.id}">${escapeHtml(periodSummaryText(course))}</span>
         </div>
         <div class="period-dates">
           <label class="period-field">
@@ -4000,12 +4012,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             <input type="date" value="${course.attendance.endDate || ''}" data-action="att-edit-end" data-course-id="${course.id}" />
           </label>
         </div>
-        <div class="period-result">
-          ${
-            attSt.estTotal > 0
-              ? `<strong>≈ ${attSt.estTotal} clases</strong><span>· ${attSt.blocksPerWeek} bloques/semana</span><span>· ≈ ${attSt.estTotal} h</span>`
-              : '<span>Configura fechas y horario para estimar las clases del semestre. Los feriados y cancelaciones se corrigen en «Realizadas».</span>'
-          }
+        <div class="period-result" data-period-result="${course.id}">
+          ${periodResultHtml(attSt)}
         </div>
       </div>
     `;
@@ -4128,6 +4136,36 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     renderSidebarAndNav();
   }
 
+  // Actualiza solo lo calculado (KPIs, resumen, timeline) sin reconstruir los
+  // inputs del editor manual: así el selector nativo de hora/fecha no se cierra
+  // ni se pierde lo que la persona está escribiendo.
+  function refreshAttendanceComputedUi(courseId) {
+    const course = state.courses.find((c) => c.id === courseId);
+    if (!course) return;
+    const attSt = computeAttendanceStats(course.attendance);
+
+    const kpisEl = document.querySelector(`[data-att-kpis="${courseId}"]`);
+    if (kpisEl) kpisEl.innerHTML = renderAttKpisInner(attSt);
+
+    const statsEl = document.querySelector(`[data-att-stats="${courseId}"]`);
+    if (statsEl) {
+      statsEl.classList.toggle('is-risk', attSt.isAtRisk);
+      statsEl.classList.toggle('is-ok', !attSt.isAtRisk);
+      statsEl.innerHTML = renderAttStatsInner(course, attSt);
+    }
+
+    const summaryEl = document.querySelector(`[data-period-summary="${courseId}"]`);
+    if (summaryEl) summaryEl.textContent = periodSummaryText(course);
+
+    const resultEl = document.querySelector(`[data-period-result="${courseId}"]`);
+    if (resultEl) resultEl.innerHTML = periodResultHtml(attSt);
+
+    const blockEl = document.querySelector(`[data-schedule-block="${courseId}"]`);
+    if (blockEl) blockEl.outerHTML = renderScheduleBlockInner(course, attSt);
+
+    renderSidebarAndNav();
+  }
+
   function scheduleDaysSummary(days) {
     return SCHEDULE_DAYS.filter((d) => (days[d.key] || []).length > 0)
       .map((d) => {
@@ -4141,19 +4179,33 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const previewEl = document.getElementById('schedule-import-preview');
     if (!previewEl || !pendingScheduleImport) return;
     const { parsed, fileName } = pendingScheduleImport;
+    const courseOptions = state.courses
+      .map((course) => `<option value="${course.id}">${escapeHtml(course.name)}</option>`)
+      .join('');
     const rows = parsed
       .map((pc, i) => {
-        const matched = state.courses.some((c) => normalizeMatchKey(c.name) === pc.key);
+        const matchedCourse = state.courses.find(
+          (c) => normalizeMatchKey(c.name) === pc.key
+        );
         const detail = scheduleDaysSummary(pc.days);
         return `
-          <label class="schedule-preview-row">
-            <input type="checkbox" id="sched-import-${i}" data-code="${escapeHtml(pc.code || '')}" ${matched ? 'checked' : 'disabled'} />
-            <span style="flex:1;min-width:0;">
-              <span class="schedule-preview-name">${escapeHtml(pc.name)}${pc.room ? ` · Sala ${escapeHtml(pc.room)}` : ''}</span>
-              <span class="schedule-preview-detail">${escapeHtml(detail) || 'Sin bloques detectados'}</span>
-              ${matched ? '' : '<span class="schedule-preview-detail" style="color:var(--warn-text);">No coincide con ninguno de tus ramos</span>'}
-            </span>
-          </label>`;
+          <div class="schedule-preview-row">
+            <label class="schedule-preview-main">
+              <input type="checkbox" id="sched-import-${i}" data-code="${escapeHtml(pc.code || '')}" ${matchedCourse ? 'checked' : 'disabled'} />
+              <span style="flex:1;min-width:0;">
+                <span class="schedule-preview-name">${escapeHtml(pc.name)}${pc.room ? ` · Sala ${escapeHtml(pc.room)}` : ''}</span>
+                <span class="schedule-preview-detail">${escapeHtml(detail) || 'Sin bloques detectados'}</span>
+              </span>
+            </label>
+            ${
+              matchedCourse
+                ? ''
+                : `<select class="schedule-map-select" data-action="map-schedule-import" data-idx="${i}" aria-label="Asignar ${escapeHtml(pc.name)} a un ramo">
+                    <option value="">Asignar a un ramo…</option>
+                    ${courseOptions}
+                  </select>`
+            }
+          </div>`;
       })
       .join('');
     previewEl.innerHTML = `
@@ -4208,9 +4260,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const rows = await extractPdfRows(file);
       const parsed = parseSchedulePdfRows(rows);
       if (parsed.length === 0) {
+        const charCount = rows.reduce(
+          (total, row) =>
+            total +
+            (row.items || []).reduce(
+              (sum, item) => sum + String(item.str || '').length,
+              0
+            ),
+          0
+        );
         if (statusEl) {
           statusEl.textContent =
-            'No se detectaron horarios en este PDF. Si es un escaneo, usa «Configurar manualmente»; el lector automático necesita el PDF original con texto.';
+            charCount === 0
+              ? 'Este PDF no tiene texto seleccionable (parece un escaneo). Usa «Configurar manualmente» para ingresar el horario.'
+              : 'Leímos el PDF, pero no reconocimos la grilla de horario. Revisa que sea el PDF de horario de Utalmático o usa «Configurar manualmente».';
         }
         pendingScheduleImport = null;
         return;
@@ -5468,6 +5531,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const file = target.files?.[0];
         target.value = '';
         await handleImportJson(file);
+      } else if (target.dataset.action === 'map-schedule-import') {
+        const row = target.closest('.schedule-preview-row');
+        const checkbox = row && row.querySelector('input[type="checkbox"]');
+        if (checkbox) {
+          checkbox.disabled = !target.value;
+          checkbox.checked = Boolean(target.value);
+        }
       } else if (
         target.dataset.action === 'att-edit-start' ||
         target.dataset.action === 'att-edit-end' ||
@@ -5498,10 +5568,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             } else {
               schedule[day][idx].end = target.value;
             }
+            const row = target.closest('.range-row');
+            if (row) row.classList.toggle('is-invalid', !isValidScheduleInput(schedule[day][idx]));
+            const editor = target.closest('.day-editor');
+            const warning = editor && editor.querySelector('.range-warning');
+            if (warning) {
+              warning.hidden = !(schedule[day] || []).some((r) => !isValidScheduleInput(r));
+            }
           }
         }
         saveState();
-        refreshAttendanceUi(target.dataset.courseId);
+        refreshAttendanceComputedUi(target.dataset.courseId);
       } else if (
         target.dataset.action === 'edit-simulated-grade' ||
         target.dataset.action === 'edit-sub-simulated-grade'
@@ -5958,11 +6035,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         case 'apply-schedule-import': {
           if (!pendingScheduleImport) break;
           const { courseId, parsed } = pendingScheduleImport;
-          let applied = 0;
+          const appliedTargets = new Set();
           parsed.forEach((pc, i) => {
             const checkbox = document.getElementById(`sched-import-${i}`);
             if (!checkbox || !checkbox.checked) return;
-            const target = state.courses.find((c) => normalizeMatchKey(c.name) === pc.key);
+            const select = document.querySelector(
+              `select[data-action="map-schedule-import"][data-idx="${i}"]`
+            );
+            const target = select && select.value
+              ? state.courses.find((c) => c.id === select.value)
+              : state.courses.find((c) => normalizeMatchKey(c.name) === pc.key);
             if (!target) return;
             target.attendance = target.attendance || {
               enabled: true,
@@ -5982,7 +6064,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               }
             });
             if (pc.room && !target.room) target.room = pc.room;
-            applied += 1;
+            appliedTargets.add(target.id);
           });
           pendingScheduleImport = null;
           const previewEl = document.getElementById('schedule-import-preview');
@@ -5992,6 +6074,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             previewEl.innerHTML = '';
           }
           saveState();
+          const applied = appliedTargets.size;
           if (applied > 0) {
             showCloudBanner(`Horario aplicado a ${applied} ramo${applied === 1 ? '' : 's'}.`, 'ok');
             refreshAttendanceUi(courseId);
