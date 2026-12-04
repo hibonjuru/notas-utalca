@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '39';
+const APP_VERSION = '40';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -738,7 +738,14 @@ function parseSchedulePdfRows(rows) {
           // Solo se descarta cuando la diferencia es clara dentro de la misma
           // celda; tipo, sección y sala se conservan por sus "|" o dígitos.
           if (!maxH || !item.h || maxH - item.h < 0.6) return true;
-          if (item.str.includes('|') || /\d/.test(item.str) || /SEMESTRAL/i.test(item.str)) {
+          const text = item.str.trim();
+          if (
+            /^(CATEDRA|LABORATORIO|PRACTICA|AYUDANTIA|TALLER|SEMINARIO)$/i.test(text) ||
+            /^[A-Z]$/.test(text) ||
+            item.str.includes('|') ||
+            /\d/.test(item.str) ||
+            /SEMESTRAL/i.test(item.str)
+          ) {
             return true;
           }
           return false;

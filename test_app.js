@@ -575,4 +575,30 @@ const headerNoTitle = {
 const parsedNoTitle = parseSchedulePdfRows([headerNoTitle, realBlock]);
 assert.strictEqual(parsedNoTitle.length, 2, 'detecta los días sin fila HORARIO');
 
+// 16. PDF impreso desde el celular (horizontal): tipo, sección y código vienen
+// como items pequeños separados ("CATEDRA", "|", "A", "|", "3441C227").
+const phoneBlock = {
+  y: 0,
+  items: [
+    { x: 55, str: '1', h: 6.91 },
+    { x: 65, str: '08:30 - 09:30', h: 5.53 },
+    { x: 120, str: 'CHICO RAMOS CARLOS', h: 3.32 },
+    { x: 109, str: 'TECNICAS DE INTERVENCION', h: 4.15 },
+    { x: 131, str: 'GRUPAL', h: 4.15 },
+    { x: 120, str: 'CATEDRA', h: 3.32 },
+    { x: 137, str: '|', h: 3.32 },
+    { x: 139, str: 'A', h: 3.32 },
+    { x: 142, str: '|', h: 3.32 },
+    { x: 143, str: '3441C227', h: 3.32 },
+    { x: 125, str: '802', h: 3.32 },
+    { x: 134, str: '|', h: 3.32 },
+    { x: 135, str: 'SEMESTRAL', h: 3.32 }
+  ]
+};
+const parsedPhone = parseSchedulePdfRows([headerReal, phoneBlock]);
+assert.strictEqual(parsedPhone.length, 1, 'PDF horizontal del celular detectado');
+assert.strictEqual(parsedPhone[0].name, 'TECNICAS DE INTERVENCION GRUPAL');
+assert.strictEqual(parsedPhone[0].room, '802');
+assert.deepStrictEqual(parsedPhone[0].days.lun, [['08:30', '09:30']]);
+
 console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas, simulaciones y horario semanal pasaron con éxito.');
