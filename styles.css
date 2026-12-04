@@ -1186,9 +1186,56 @@ body {
 }
 
 .ro-eval-card .sub-evals-container {
-  margin-top: 0.85rem;
+  margin: 0.85rem 0 0.35rem;
   padding-top: 0.65rem;
+  padding-left: 0;
   border-top: 1px solid var(--border);
+  border-left: 0;
+}
+
+/* Botón flotante para salir del modo edición sin volver arriba */
+.ed-done-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.6rem 1.05rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--red);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-hover);
+  cursor: pointer;
+  animation: edFabIn 0.22s var(--ease-out) backwards;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.ed-done-fab:active {
+  transform: scale(0.94);
+  transition-duration: 0.06s;
+}
+
+@keyframes edFabIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 780px) {
+  .ed-done-fab {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
 }
 
 .ed-input-wrap {
@@ -2756,7 +2803,8 @@ body {
   .view-enter .account-card,
   .view-enter .account-section,
   .view-enter .account-actions,
-  .view-enter .upload-tile {
+  .view-enter .upload-tile,
+  .ed-done-fab {
     animation: none;
     will-change: auto;
   }
@@ -2767,14 +2815,16 @@ body {
   .upload-tile,
   .bottom-tab-btn,
   .sidebar-link-btn,
-  .theme-toggle {
+  .theme-toggle,
+  .ed-done-fab {
     transition: none;
   }
 
   .btn:active,
   .upload-tile:active,
   .circle-item:active,
-  .bottom-tab-btn:active {
+  .bottom-tab-btn:active,
+  .ed-done-fab:active {
     transform: none;
     transition-duration: 0s;
   }

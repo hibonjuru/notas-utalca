@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -3134,6 +3134,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           Mínimo aprobación: ${course.passMark}
         </button>
       </div>
+
+      <button
+        type="button"
+        class="ed-done-fab"
+        data-action="toggle-course-edit"
+        data-course-id="${course.id}"
+        aria-label="Listo"
+      >✓ Listo</button>
     `;
   }
 
