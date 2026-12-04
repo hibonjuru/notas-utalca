@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '36';
+const APP_VERSION = '37';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2700,7 +2700,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               </svg>
             </div>
             <span class="circle-label">Promedios y Notas</span>
-            <span class="circle-sub-meta">${state.courses.length} ramos inscritos</span>
+            <span class="circle-sub-meta">${state.courses.length} ramo${state.courses.length === 1 ? '' : 's'} inscrito${state.courses.length === 1 ? '' : 's'}</span>
           </button>
         </div>
 
@@ -2716,7 +2716,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               </svg>
             </div>
             <span class="circle-label">Control de Asistencias</span>
-            <span class="circle-sub-meta">${attCount} ramos con asistencia</span>
+            <span class="circle-sub-meta">${attCount} ramo${attCount === 1 ? '' : 's'} con asistencia</span>
           </button>
         </div>
 

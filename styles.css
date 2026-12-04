@@ -3121,7 +3121,11 @@ body {
 .home-section-hint { font-size: 0.7rem; color: var(--text-muted); }
 
 .home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55rem; }
+.home-tile { display: flex; }
 .home-tile .circle-item {
+  flex: 1;
+  width: 100%;
+  justify-content: flex-start;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -3130,6 +3134,15 @@ body {
   box-shadow: var(--shadow);
 }
 .home-tile .circle-icon-wrap { width: 54px; height: 54px; }
+/* Reserva dos líneas de rótulo y subtítulo para que todas las tarjetas midan
+   lo mismo aunque el texto se parta distinto en cada ancho. */
+.home-tile .circle-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.64em;
+}
+.home-tile .circle-sub-meta { min-height: 2.4em; line-height: 1.2; }
 @media (max-width: 359px) {
   .home-grid { grid-template-columns: repeat(2, 1fr); }
 }
