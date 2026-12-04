@@ -1246,6 +1246,12 @@ body {
   border-bottom-color: var(--border-strong);
 }
 
+.ro-eval-card .sub-evals-container {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+}
+
 .ed-input-wrap {
   display: inline-flex;
   align-items: baseline;

@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2890,22 +2890,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                   data-unit-id="${unit.id}"
                   data-eval-id="${ev.id}"
                 ><span class="ico">+</span><span>Sub-nota</span></button>
-                <button
-                  type="button"
-                  class="ed-menu-tile"
-                  data-action="open-subdivide-modal"
-                  data-course-id="${course.id}"
-                  data-unit-id="${unit.id}"
-                  data-eval-id="${ev.id}"
-                ><span class="ico">#</span><span>Ajustar cantidad</span></button>
-                <button
-                  type="button"
-                  class="ed-menu-tile"
-                  data-action="unsubdivide-eval"
-                  data-course-id="${course.id}"
-                  data-unit-id="${unit.id}"
-                  data-eval-id="${ev.id}"
-                ><span class="ico">↺</span><span>Quitar subdivisión</span></button>
                 <button
                   type="button"
                   class="ed-menu-tile danger"
