@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '38';
+const APP_VERSION = '39';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -5031,6 +5031,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         if (statusEl) {
           statusEl.textContent =
             'El PDF no tiene texto legible (probablemente es un escaneo). Sube una captura o pega el texto de la intranet.';
+        }
+        return;
+      }
+      if (
+        /HORARIO/i.test(text) &&
+        /(LUNES|MARTES|MI[ÉE]RCOLES|JUEVES|VIERNES)/i.test(text) &&
+        /(CATEDRA|LABORATORIO|PRACTICA|AYUDANTIA)/i.test(text)
+      ) {
+        if (statusEl) {
+          statusEl.textContent =
+            'Este PDF parece ser el horario de Utalmático, no las notas. Cárgalo en Asistencias → abre el ramo → «Importar horario (PDF)».';
         }
         return;
       }
