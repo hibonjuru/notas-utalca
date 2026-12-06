@@ -36,6 +36,11 @@ const {
   mergeRangesForDisplay,
   estimateScheduleTotals,
   parseSchedulePdfRows,
+  suggestSemesterForDate,
+  inferSemesterFromCourses,
+  normalizeStatePayload,
+  semesterContainsDate,
+  countCoursesInState,
   SCHEDULE_DAYS
 } = require('./app.js');
 const {
@@ -671,5 +676,62 @@ assert.strictEqual(parsedPhone.length, 1, 'PDF horizontal del celular detectado'
 assert.strictEqual(parsedPhone[0].name, 'TECNICAS DE INTERVENCION GRUPAL');
 assert.strictEqual(parsedPhone[0].room, '802');
 assert.deepStrictEqual(parsedPhone[0].days.lun, [['08:30', '09:30']]);
+
+// 17. Semestres: inferencia por fechas y migración del estado anterior.
+const semInferred1 = inferSemesterFromCourses([
+  { units: [{ evals: [{ date: '14/04/2026' }, { date: '15/07/2026' }] }] }
+]);
+assert.strictEqual(semInferred1.name, '2026/1');
+assert.strictEqual(semInferred1.startDate, '2026-03-01');
+assert.strictEqual(semInferred1.endDate, '2026-07-31');
+const semInferred2 = inferSemesterFromCourses([
+  { units: [{ evals: [{ date: '20/09/2026' }] }] }
+]);
+assert.strictEqual(semInferred2.name, '2026/2');
+const suggestedSemester = suggestSemesterForDate('2026-12-06');
+assert.strictEqual(suggestedSemester.name, '2026/2');
+assert.strictEqual(semesterContainsDate(suggestedSemester, '2026-12-06'), true);
+assert.strictEqual(semesterContainsDate(suggestedSemester, '2027-01-10'), false);
+
+const semesterCourse = {
+  name: 'Curso de prueba',
+  units: [
+    {
+      name: 'Unidad',
+      weight: 100,
+      exigible: true,
+      evals: [
+        { name: 'Evaluación', date: '14/04/2026', weight: 100, grade: null }
+      ]
+    }
+  ],
+  attendance: { enabled: false, minPct: 80, attended: 0, held: 0, totalEstimated: null }
+};
+const migratedState = normalizeStatePayload({ courses: [semesterCourse] });
+assert.strictEqual(migratedState.courses.length, 1);
+assert.strictEqual(migratedState.semester.name, '2026/1');
+assert.strictEqual(migratedState.semesterArchives.length, 0);
+const archivedState = normalizeStatePayload({
+  courses: [],
+  semester: {
+    id: 'sem_2026_2',
+    name: '2026/2',
+    startDate: '2026-08-01',
+    endDate: '2026-12-31'
+  },
+  semesterArchives: [
+    {
+      id: 'sem_2026_1',
+      name: '2026/1',
+      startDate: '2026-03-01',
+      endDate: '2026-07-31',
+      courses: [semesterCourse]
+    }
+  ]
+});
+assert.strictEqual(archivedState.semesterArchives.length, 1);
+assert.strictEqual(archivedState.semesterArchives[0].name, '2026/1');
+assert.strictEqual(countCoursesInState(archivedState), 1);
+assert.strictEqual(semesterContainsDate(archivedState.semester, '2026-12-06'), true);
 
 console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas, simulaciones y horario semanal pasaron con éxito.');
