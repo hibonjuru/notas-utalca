@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -504,7 +504,7 @@ function computeAttendanceStats(att) {
   const weeks = estimate.weeks;
   const weekMinutes = estimate.weekMinutes;
 
-  const currentPct = held > 0 ? Math.round((attended / held) * 1000) / 10 : 100;
+  const currentPct = held > 0 ? Math.round((attended / held) * 1000) / 10 : null;
 
   const canMissConsecutiveNow =
     held > 0 ? Math.max(0, Math.floor((attended * 100) / minPct - held + 1e-9)) : 0;
@@ -3859,7 +3859,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const itemsHtml = attendanceCourses
       .map((course) => {
         const attSt = computeAttendanceStats(course.attendance);
-        const pctDisplay = `${attSt.currentPct}%`;
+        const hasData = attSt.held > 0;
+        const pctDisplay = hasData ? `${attSt.currentPct}%` : '—';
+        const gradeClass = !hasData
+          ? 'grade-neutral'
+          : attSt.isAtRisk
+            ? 'grade-fail'
+            : 'grade-pass';
+        const statusBadge = !hasData
+          ? '<span class="badge badge-neutral">Sin registros</span>'
+          : attSt.isAtRisk
+            ? '<span class="badge badge-danger">En riesgo</span>'
+            : '<span class="badge badge-ok">Al día</span>';
+        const barPct = hasData ? Math.min(100, attSt.currentPct) : 0;
         const subTxt = attSt.isAtRisk
           ? attSt.mustAttendNext === null
             ? 'No recuperable al 100%'
@@ -3883,13 +3895,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               data-action="open-course-attendance"
               data-course-id="${course.id}"
             >
-              <span class="ramo-grade ${attSt.isAtRisk ? 'grade-fail' : 'grade-pass'}">${pctDisplay}</span>
+              <span class="ramo-grade ${gradeClass}">${pctDisplay}</span>
               <span class="ramo-tile-body">
                 <span class="ramo-tile-name">${escapeHtml(formatDisplayCourseName(course.name))}</span>
                 <span class="ramo-tile-meta">${escapeHtml(subTxt)} · Mínimo ${attSt.minPct}%</span>
-                <span class="ramo-progress is-att ${attSt.isAtRisk ? 'is-fail' : ''}" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></span>
+                <span class="ramo-progress is-att ${attSt.isAtRisk ? 'is-fail' : ''}" style="--pct:${barPct}%"><span></span></span>
                 <span class="ramo-tile-badges">
-                  ${attSt.isAtRisk ? '<span class="badge badge-danger">En riesgo</span>' : '<span class="badge badge-ok">Al día</span>'}
+                  ${statusBadge}
                   ${roomBadge}
                 </span>
               </span>
@@ -4571,10 +4583,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   function renderAttKpisInner(attSt) {
-    const pctColor = attSt.isAtRisk ? 'var(--danger)' : 'var(--ok)';
-    const stateVal = attSt.held === 0 ? 'Sin registros' : attSt.isAtRisk ? 'En riesgo' : 'Al día';
-    const stateColor = attSt.held === 0 ? 'var(--text-muted)' : pctColor;
-    const stateNote = attSt.held === 0
+    const hasData = attSt.held > 0;
+    const pctColor = !hasData ? 'var(--text-muted)' : attSt.isAtRisk ? 'var(--danger)' : 'var(--ok)';
+    const stateVal = !hasData ? 'Sin registros' : attSt.isAtRisk ? 'En riesgo' : 'Al día';
+    const stateColor = !hasData ? 'var(--text-muted)' : pctColor;
+    const stateNote = !hasData
       ? 'Registra tus primeras sesiones'
       : attSt.isAtRisk
         ? attSt.mustAttendNext === null
@@ -4584,8 +4597,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return `
       <div class="kpi-item">
         <span class="kpi-label">Asistencia actual</span>
-        <span class="kpi-val" style="color:${pctColor}">${attSt.currentPct}%</span>
-        <span class="kpi-note">${attSt.held > 0 ? `${attSt.attended} de ${attSt.held} sesiones` : 'Sesiones, no horas'}</span>
+        <span class="kpi-val" style="color:${pctColor}">${hasData ? `${attSt.currentPct}%` : '—'}</span>
+        <span class="kpi-note">${hasData ? `${attSt.attended} de ${attSt.held} sesiones registradas` : 'Sin sesiones registradas'}</span>
       </div>
       <div class="kpi-item">
         <span class="kpi-label">Estado</span>
@@ -4596,7 +4609,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   function renderAttStatsInner(course, attSt) {
-    const statusCls = attSt.isAtRisk ? 'badge-danger' : 'badge-ok';
+    const statusCls =
+      attSt.held === 0 ? 'badge-neutral' : attSt.isAtRisk ? 'badge-danger' : 'badge-ok';
     let adviceHtml = '';
     if (attSt.held === 0) {
       adviceHtml = attSt.estTotal > 0
@@ -4655,11 +4669,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           <div class="att-sub">Mínimo ${attSt.minPct}% · sesiones, no horas</div>
         </div>
         <span class="badge ${statusCls}">
-          ${attSt.currentPct}%${attSt.held > 0 ? ` (${attSt.attended}/${attSt.held})` : ''}
+          ${attSt.held > 0 ? `${attSt.currentPct}% (${attSt.attended}/${attSt.held})` : 'Sin registros'}
         </span>
       </div>
 
-      <div class="att-progress" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></div>
+      <div class="att-progress" style="--pct:${attSt.held > 0 ? Math.min(100, attSt.currentPct) : 0}%"><span></span></div>
 
       <label class="att-date-row">
         <span class="att-date-label">Fecha de la sesión</span>

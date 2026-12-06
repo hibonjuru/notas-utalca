@@ -150,6 +150,9 @@ assert.strictEqual(statsAcum.neededInAcum, 4.8);
 assert.strictEqual(statsAcum.neededInAcumExact2Dec, 4.77);
 
 // 5. Test Asistencia (80% mínimo y 100% límite)
+const attEmpty = computeAttendanceStats({ enabled: true, minPct: 80, attended: 0, held: 0 });
+assert.strictEqual(attEmpty.currentPct, null, 'sin sesiones no hay porcentaje inventado');
+assert.strictEqual(attEmpty.isAtRisk, false);
 const attOk = computeAttendanceStats({ enabled: true, minPct: 80, attended: 8, held: 9, totalEstimated: 30 });
 assert.strictEqual(attOk.currentPct, 88.9);
 assert.strictEqual(attOk.canMissConsecutiveNow, 1);
