@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -4112,7 +4112,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         </span>
         <span class="import-tile-copy">
           <span class="import-tile-title">Importar horario (PDF)</span>
-          <span class="import-tile-sub">Sube el PDF de Utalmático y detectamos días, bloques y sala.</span>
+          <span class="import-tile-sub">Sube el PDF de Utalmático y detectamos el horario de este ramo.</span>
         </span>
         <input type="file" id="course-schedule-pdf-input" data-course-id="${course.id}" accept="application/pdf" hidden />
       </label>
@@ -4196,47 +4196,88 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   function renderScheduleImportPreview() {
     const previewEl = document.getElementById('schedule-import-preview');
     if (!previewEl || !pendingScheduleImport) return;
-    const { parsed, fileName } = pendingScheduleImport;
+    const { parsed, fileName, courseId } = pendingScheduleImport;
+    const focusCourse = courseId
+      ? state.courses.find((course) => course.id === courseId)
+      : null;
+    const focusKey = focusCourse ? normalizeMatchKey(focusCourse.name) : '';
+    const focusIdx = focusKey ? parsed.findIndex((pc) => pc.key === focusKey) : -1;
+    const showAll = !focusCourse || focusIdx === -1 || Boolean(pendingScheduleImport.showAll);
     const courseOptions = state.courses
       .map((course) => `<option value="${course.id}">${escapeHtml(course.name)}</option>`)
       .join('');
-    const rows = parsed
-      .map((pc, i) => {
-        const matchedCourse = state.courses.find(
-          (c) => normalizeMatchKey(c.name) === pc.key
-        );
-        const detail = scheduleDaysSummary(pc.days);
-        return `
-          <div class="schedule-preview-row">
-            <label class="schedule-preview-main">
-              <input type="checkbox" id="sched-import-${i}" data-code="${escapeHtml(pc.code || '')}" ${matchedCourse ? 'checked' : 'disabled'} />
-              <span style="flex:1;min-width:0;">
-                <span class="schedule-preview-name">${escapeHtml(pc.name)}${pc.room ? ` · Sala ${escapeHtml(pc.room)}` : ''}</span>
-                <span class="schedule-preview-detail">${escapeHtml(detail) || 'Sin bloques detectados'}</span>
-              </span>
-            </label>
-            ${
-              matchedCourse
-                ? ''
-                : `<select class="schedule-map-select" data-action="map-schedule-import" data-idx="${i}" aria-label="Asignar ${escapeHtml(pc.name)} a un ramo">
-                    <option value="">Asignar a un ramo…</option>
-                    ${courseOptions}
-                  </select>`
-            }
-          </div>`;
-      })
-      .join('');
+
+    const renderRow = (pc, i, options) => {
+      const matchedCourse = state.courses.find(
+        (c) => normalizeMatchKey(c.name) === pc.key
+      );
+      const detail = scheduleDaysSummary(pc.days);
+      return `
+        <div class="schedule-preview-row ${options.current ? 'is-current' : ''}">
+          <label class="schedule-preview-main">
+            <input type="checkbox" id="sched-import-${i}" data-code="${escapeHtml(pc.code || '')}" ${options.checked ? 'checked' : ''} ${matchedCourse ? '' : 'disabled'} />
+            <span style="flex:1;min-width:0;">
+              <span class="schedule-preview-name">${escapeHtml(pc.name)}${pc.room ? ` · Sala ${escapeHtml(pc.room)}` : ''}${options.current ? ' <span class="badge badge-red">Este ramo</span>' : ''}</span>
+              <span class="schedule-preview-detail">${escapeHtml(detail) || 'Sin bloques detectados'}</span>
+            </span>
+          </label>
+          ${
+            matchedCourse
+              ? ''
+              : `<select class="schedule-map-select" data-action="map-schedule-import" data-idx="${i}" aria-label="Asignar ${escapeHtml(pc.name)} a un ramo">
+                  <option value="">Asignar a un ramo…</option>
+                  ${courseOptions}
+                </select>`
+          }
+        </div>`;
+    };
+
+    let rows = '';
+    let hint = 'Se activará el control de asistencia en los ramos marcados.';
+    let hintClass = '';
+
+    if (!showAll) {
+      rows = renderRow(parsed[focusIdx], focusIdx, { checked: true, current: true });
+      hint = `Se aplicará solo el horario de ${escapeHtml(focusCourse.name)}.`;
+    } else {
+      rows = parsed
+        .map((pc, i) =>
+          renderRow(pc, i, {
+            checked: focusCourse ? i === focusIdx : Boolean(pc.key && state.courses.some((c) => normalizeMatchKey(c.name) === pc.key)),
+            current: i === focusIdx
+          })
+        )
+        .join('');
+      if (focusCourse && focusIdx === -1) {
+        hint = `No encontramos «${escapeHtml(focusCourse.name)}» en este PDF. Asigna abajo a qué ramo corresponde el horario.`;
+        hintClass = 'is-warning';
+      } else if (focusCourse) {
+        hint = `Marcamos el horario de ${escapeHtml(focusCourse.name)}. Puedes marcar otros ramos si quieres.`;
+      }
+    }
+
+    const toggleLabel = showAll ? 'Ver solo este ramo' : `Ver los otros ${parsed.length - 1} ramos`;
+    const toggleButton =
+      focusCourse && focusIdx >= 0 && parsed.length > 1
+        ? `<button type="button" class="btn btn-sm btn-ghost" data-action="toggle-schedule-import-all">${toggleLabel}</button>`
+        : '';
+
     previewEl.innerHTML = `
       <div class="schedule-preview">
         <div class="schedule-preview-head">
           <span>Detectado en ${escapeHtml(fileName || 'el PDF')}</span>
-          <span style="color:var(--text-muted);font-weight:500;">${parsed.length} ramo${parsed.length === 1 ? '' : 's'}</span>
+          <span style="color:var(--text-muted);font-weight:500;">${
+            showAll
+              ? `${parsed.length} ramo${parsed.length === 1 ? '' : 's'} en el PDF`
+              : `1 de ${parsed.length} ramo${parsed.length === 1 ? '' : 's'}`
+          }</span>
         </div>
-        <p class="schedule-preview-hint">Se activará el control de asistencia en los ramos marcados.</p>
+        <p class="schedule-preview-hint ${hintClass}">${hint}</p>
         ${rows}
         <div class="schedule-preview-actions">
           <button type="button" class="btn btn-sm btn-red" data-action="apply-schedule-import">Aplicar</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="discard-schedule-import">Cancelar</button>
+          ${toggleButton}
         </div>
       </div>
     `;
@@ -6103,6 +6144,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           refreshAttendanceUi(course.id);
           break;
         }
+
+        case 'toggle-schedule-import-all':
+          if (!pendingScheduleImport) break;
+          pendingScheduleImport.showAll = !pendingScheduleImport.showAll;
+          renderScheduleImportPreview();
+          break;
 
         case 'apply-schedule-import': {
           if (!pendingScheduleImport) break;

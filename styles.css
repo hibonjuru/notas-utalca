@@ -3499,6 +3499,10 @@ body {
   padding: 0 0.5rem;
 }
 .schedule-preview-row:last-of-type { border-bottom: 0; }
+.schedule-preview-row.is-current {
+  background: var(--red-soft);
+  box-shadow: inset 3px 0 0 var(--red);
+}
 .schedule-preview-row input[type='checkbox'] {
   margin-top: 0.2rem;
   flex-shrink: 0;
@@ -3512,6 +3516,7 @@ body {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
+.schedule-preview-hint.is-warning { color: var(--warn-text); }
 .schedule-preview-name { font-size: 0.82rem; font-weight: 600; color: var(--text); }
 .schedule-preview-detail { font-size: 0.71rem; color: var(--text-muted); margin-top: 0.1rem; line-height: 1.4; }
 .schedule-preview-actions { padding: 0.65rem 0.9rem; display: flex; gap: 0.45rem; flex-wrap: wrap; }
