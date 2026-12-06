@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -396,11 +396,101 @@ function computeCourseStats(course) {
 /**
  * Calcula métricas de Asistencia (porcentaje actual, cuántas faltas quedan disponibles y cuántas clases seguidas asistir).
  */
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+function todayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+function dmyToIso(value) {
+  const match = String(value || '').trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (!match) return '';
+  return `${match[3]}-${pad2(match[2])}-${pad2(match[1])}`;
+}
+
+/**
+ * Registros fechados de asistencia. Cada uno cuenta como una sesión.
+ * status: 'present' | 'absent'.
+ */
+function normalizeAttendanceRecords(att) {
+  if (!att || !Array.isArray(att.records)) return [];
+  return att.records.filter(
+    (record) =>
+      record &&
+      typeof record === 'object' &&
+      Boolean(record.date) &&
+      (record.status === 'present' || record.status === 'absent')
+  );
+}
+
+/**
+ * Base histórica anterior a los registros fechados (por compatibilidad con
+ * contadores importados de versiones previas o del OCR de asistencia).
+ */
+function attendanceBase(att, records = normalizeAttendanceRecords(att)) {
+  if (att && att.recordBase && Number.isFinite(Number(att.recordBase.attended))) {
+    const attended = Math.max(0, parseInt(att.recordBase.attended, 10) || 0);
+    return {
+      attended,
+      held: Math.max(attended, parseInt(att.recordBase.held, 10) || 0)
+    };
+  }
+  if (records.length === 0) {
+    const attended = Math.max(0, parseInt(att?.attended, 10) || 0);
+    return {
+      attended,
+      held: Math.max(attended, parseInt(att?.held, 10) || 0)
+    };
+  }
+  return { attended: 0, held: 0 };
+}
+
+function syncAttendanceCounters(att) {
+  if (!att) return;
+  const records = normalizeAttendanceRecords(att);
+  const base = attendanceBase(att, records);
+  const present = records.filter((record) => record.status === 'present').length;
+  att.attended = base.attended + present;
+  att.held = Math.max(att.attended, base.held + records.length);
+}
+
+function addAttendanceRecord(att, status, date, recordId) {
+  if (!att) return null;
+  const current = normalizeAttendanceRecords(att);
+  if (!att.recordBase) {
+    att.recordBase = attendanceBase(att, current);
+  }
+  const record = {
+    id: recordId || `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? String(date) : todayIso(),
+    status: status === 'absent' ? 'absent' : 'present',
+    createdAt: new Date().toISOString()
+  };
+  att.records = [...current, record];
+  syncAttendanceCounters(att);
+  return record;
+}
+
+function removeAttendanceRecord(att, recordId) {
+  if (!att || !Array.isArray(att.records)) return false;
+  const filtered = att.records.filter((record) => record && record.id !== recordId);
+  if (filtered.length === att.records.length) return false;
+  att.records = filtered;
+  syncAttendanceCounters(att);
+  return true;
+}
+
 function computeAttendanceStats(att) {
   const enabled = Boolean(att && att.enabled);
   const minPct = Math.min(100, Math.max(1, parseFloat(att?.minPct) || 80));
-  const attended = Math.max(0, parseInt(att?.attended, 10) || 0);
-  const held = Math.max(attended, parseInt(att?.held, 10) || 0);
+  const records = normalizeAttendanceRecords(att);
+  const base = attendanceBase(att, records);
+  const presentCount = records.filter((record) => record.status === 'present').length;
+  const attended = base.attended + presentCount;
+  const held = Math.max(attended, base.held + records.length);
   const totalEstimated =
     att?.totalEstimated && parseInt(att.totalEstimated, 10) > 0
       ? Math.max(held, parseInt(att.totalEstimated, 10))
@@ -446,6 +536,8 @@ function computeAttendanceStats(att) {
     minPct,
     attended,
     held,
+    records,
+    legacyHeld: base.held,
     totalEstimated: totalForAbsences,
     currentPct,
     currentAbsences,
@@ -1826,7 +1918,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             : null,
         startDate: attendance.startDate ? String(attendance.startDate) : '',
         endDate: attendance.endDate ? String(attendance.endDate) : '',
-        schedule: normalizeSchedule(attendance.schedule)
+        schedule: normalizeSchedule(attendance.schedule),
+        records: normalizeAttendanceRecords(attendance),
+        recordBase:
+          attendance.recordBase &&
+          Number.isFinite(Number(attendance.recordBase.attended))
+            ? {
+                attended: Math.max(0, parseInt(attendance.recordBase.attended, 10) || 0),
+                held: Math.max(0, parseInt(attendance.recordBase.held, 10) || 0)
+              }
+            : undefined
       }
     };
   }
@@ -4521,6 +4622,32 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       }</strong>).</span>`;
     }
 
+    const maxClasses = attSt.totalEstimated || 0;
+    const sortedRecords = [...(attSt.records || [])].sort(
+      (a, b) =>
+        String(b.date || '').localeCompare(String(a.date || '')) ||
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+    const recordRows = sortedRecords
+      .map((record) => {
+        const dateLabel = fmtShortDate(record.date) || record.date;
+        return `
+          <div class="att-log-row">
+            <span class="att-log-date">${record.date === todayIso() ? 'Hoy · ' : ''}${escapeHtml(dateLabel)}</span>
+            <span class="badge ${record.status === 'present' ? 'badge-ok' : 'badge-danger'}">${record.status === 'present' ? 'Asistió' : 'Faltó'}</span>
+            <button
+              type="button"
+              class="att-log-delete"
+              data-action="delete-att-record"
+              data-course-id="${course.id}"
+              data-record-id="${escapeHtml(record.id)}"
+              aria-label="Eliminar registro del ${escapeHtml(dateLabel)}"
+            >×</button>
+          </div>`;
+      })
+      .join('');
+    const legacyHeld = attSt.legacyHeld || 0;
+
     return `
       <div class="att-head">
         <div>
@@ -4534,13 +4661,24 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       <div class="att-progress" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></div>
 
+      <label class="att-date-row">
+        <span class="att-date-label">Fecha de la sesión</span>
+        <input
+          type="date"
+          value="${todayIso()}"
+          max="${todayIso()}"
+          data-action="att-session-date"
+          data-course-id="${course.id}"
+        />
+      </label>
+
       <div class="attendance-controls" aria-label="Registrar asistencia">
         <button type="button" class="att-btn att-btn-present" data-action="att-present" data-course-id="${course.id}">
           <span class="att-btn-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
           </span>
           <span class="att-btn-copy">
-            <span class="att-btn-title">Asistí hoy</span>
+            <span class="att-btn-title">Asistí</span>
             <span class="att-btn-meta">+1 sesión</span>
           </span>
         </button>
@@ -4549,7 +4687,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </span>
           <span class="att-btn-copy">
-            <span class="att-btn-title">Falté hoy</span>
+            <span class="att-btn-title">Falté</span>
             <span class="att-btn-meta">+1 sesión</span>
           </span>
         </button>
@@ -4557,7 +4695,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       <div class="attendance-inputs-row">
         <label class="att-mini-field">
-          <span>Asistidas</span>
+          <span class="att-mini-copy">
+            <span>Asistidas</span>
+          </span>
           <input
             type="number"
             inputmode="numeric"
@@ -4568,7 +4708,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           />
         </label>
         <label class="att-mini-field">
-          <span>Realizadas</span>
+          <span class="att-mini-copy">
+            <span>Realizadas</span>
+            ${maxClasses > 0 ? `<small>de ${maxClasses}</small>` : ''}
+          </span>
           <input
             type="number"
             inputmode="numeric"
@@ -4579,10 +4722,27 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           />
         </label>
       </div>
-      <p class="att-controls-hint">Toca una tarjeta para sumar la sesión de hoy. Puedes corregir los totales abajo.</p>
+      <p class="att-controls-hint">Elige la fecha y toca una tarjeta para sumar la sesión. Puedes corregir o borrar registros abajo.</p>
 
       <div class="att-advice ${attSt.isAtRisk ? 'is-risk' : ''}">
         ${adviceHtml}
+      </div>
+
+      <div class="att-log">
+        <div class="att-log-head">
+          <span>Registro de fechas</span>
+          <span class="att-log-count">${sortedRecords.length} registro${sortedRecords.length === 1 ? '' : 's'}</span>
+        </div>
+        ${
+          legacyHeld > 0
+            ? `<p class="att-log-legacy">Incluye ${legacyHeld} sesión${legacyHeld === 1 ? '' : 'es'} anteriores sin fecha.</p>`
+            : ''
+        }
+        ${
+          sortedRecords.length > 0
+            ? `<div class="att-log-list">${recordRows}</div>`
+            : '<p class="att-log-empty">Aún no hay fechas registradas.</p>'
+        }
       </div>
     `;
   }
@@ -5477,6 +5637,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                         data-att="${d.attended}"
                         data-held="${d.held}"
                         data-min="${d.minPct}"
+                        data-dates="${escapeHtml(JSON.stringify(d.classDates || []))}"
                       >
                         Aplicar Asistencia
                       </button>
@@ -5669,17 +5830,32 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         action === 'att-edit-held' ||
         action === 'att-edit-total'
       ) {
+        course.attendance = course.attendance || {
+          enabled: true,
+          minPct: 80,
+          attended: 0,
+          held: 0,
+          totalEstimated: null
+        };
+        const records = normalizeAttendanceRecords(course.attendance);
+        if (!course.attendance.recordBase) {
+          course.attendance.recordBase = attendanceBase(course.attendance, records);
+        }
+        const base = course.attendance.recordBase;
+        const present = records.filter((record) => record.status === 'present').length;
+        const absent = records.length - present;
         if (action === 'att-edit-attended') {
-          course.attendance.attended = Math.max(0, parseInt(t.value, 10) || 0);
-          if (course.attendance.held < course.attendance.attended) {
-            course.attendance.held = course.attendance.attended;
-          }
+          const target = Math.max(0, parseInt(t.value, 10) || 0);
+          base.attended = Math.max(0, target - present);
+          base.held = Math.max(base.held, base.attended - absent, 0);
         } else if (action === 'att-edit-held') {
-          course.attendance.held = Math.max(course.attendance.attended, parseInt(t.value, 10) || 0);
-        } else if (action === 'att-edit-total') {
+          const target = Math.max(0, parseInt(t.value, 10) || 0);
+          base.held = Math.max(0, target - records.length, base.attended - absent);
+        } else {
           const val = parseInt(t.value, 10);
           course.attendance.totalEstimated = val > 0 ? val : null;
         }
+        syncAttendanceCounters(course.attendance);
         saveState();
         renderSidebarAndNav();
         refreshAttendanceUi(course.id);
@@ -6188,8 +6364,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             held: 0,
             totalEstimated: null
           };
-          course.attendance.attended += 1;
-          course.attendance.held += 1;
+          {
+            const dateInput = document.querySelector(
+              `input[data-action="att-session-date"][data-course-id="${course.id}"]`
+            );
+            const date = (dateInput && dateInput.value) || todayIso();
+            addAttendanceRecord(course.attendance, 'present', date);
+          }
           saveState();
           refreshAttendanceUi(course.id);
           break;
@@ -6203,7 +6384,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             held: 0,
             totalEstimated: null
           };
-          course.attendance.held += 1;
+          {
+            const dateInput = document.querySelector(
+              `input[data-action="att-session-date"][data-course-id="${course.id}"]`
+            );
+            const date = (dateInput && dateInput.value) || todayIso();
+            addAttendanceRecord(course.attendance, 'absent', date);
+          }
+          saveState();
+          refreshAttendanceUi(course.id);
+          break;
+
+        case 'delete-att-record':
+          if (!course || !course.attendance) return;
+          removeAttendanceRecord(course.attendance, btn.dataset.recordId);
           saveState();
           refreshAttendanceUi(course.id);
           break;
@@ -6433,8 +6627,42 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             totalEstimated: null
           };
           targetCourse.attendance.enabled = true;
-          if (!isNaN(att)) targetCourse.attendance.attended = att;
-          if (!isNaN(held)) targetCourse.attendance.held = held;
+          let dateRecords = [];
+          try {
+            const parsedDates = JSON.parse(btn.dataset.dates || '[]');
+            if (Array.isArray(parsedDates)) {
+              dateRecords = parsedDates
+                .map((entry) => {
+                  const iso = dmyToIso(entry && entry.date);
+                  if (!iso) return null;
+                  return {
+                    id: uid(),
+                    date: iso,
+                    status: String(entry.status || '').toLowerCase().includes('ausente')
+                      ? 'absent'
+                      : 'present',
+                    createdAt: new Date().toISOString()
+                  };
+                })
+                .filter(Boolean);
+            }
+          } catch {
+            dateRecords = [];
+          }
+          if (dateRecords.length > 0) {
+            const present = dateRecords.filter((record) => record.status === 'present').length;
+            const targetAttended = isNaN(att) ? present : att;
+            const targetHeld = isNaN(held) ? dateRecords.length : held;
+            targetCourse.attendance.records = dateRecords;
+            targetCourse.attendance.recordBase = {
+              attended: Math.max(0, targetAttended - present),
+              held: Math.max(0, targetHeld - dateRecords.length)
+            };
+            syncAttendanceCounters(targetCourse.attendance);
+          } else {
+            if (!isNaN(att)) targetCourse.attendance.attended = att;
+            if (!isNaN(held)) targetCourse.attendance.held = held;
+          }
           if (!isNaN(min) && min >= 50 && min <= 100) targetCourse.attendance.minPct = min;
 
           saveState();
@@ -6483,7 +6711,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                                 <select id="att-paste-select-${idx}" class="att-result-select">
                                   ${state.courses.map((c) => `<option value="${c.id}" ${c.id === d.course.id ? 'selected' : ''}>${escapeHtml(formatDisplayCourseName(c.name))}</option>`).join('')}
                                 </select>
-                                <button type="button" class="btn btn-sm btn-red att-result-btn" data-action="apply-selected-attendance" data-select-id="att-paste-select-${idx}" data-att="${d.attended}" data-held="${d.held}" data-min="${d.minPct}">Aplicar Asistencia</button>
+                                <button type="button" class="btn btn-sm btn-red att-result-btn" data-action="apply-selected-attendance" data-select-id="att-paste-select-${idx}" data-att="${d.attended}" data-held="${d.held}" data-min="${d.minPct}" data-dates="${escapeHtml(JSON.stringify(d.classDates || []))}">Aplicar Asistencia</button>
                               </div>
                             </div>
                           </div>
@@ -6787,6 +7015,13 @@ if (typeof module !== 'undefined' && module.exports) {
     computeUnitStats,
     computeCourseStats,
     computeAttendanceStats,
+    normalizeAttendanceRecords,
+    attendanceBase,
+    syncAttendanceCounters,
+    addAttendanceRecord,
+    removeAttendanceRecord,
+    todayIso,
+    dmyToIso,
     displayCurrentGrade,
     UtalcaParser,
     getDefaultCourses,

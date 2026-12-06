@@ -10,6 +10,12 @@ const {
   computeUnitStats,
   computeCourseStats,
   computeAttendanceStats,
+  normalizeAttendanceRecords,
+  attendanceBase,
+  addAttendanceRecord,
+  removeAttendanceRecord,
+  todayIso,
+  dmyToIso,
   displayCurrentGrade,
   UtalcaParser,
   getDefaultCourses,
@@ -157,6 +163,31 @@ assert.strictEqual(attLow.mustAttendNext, 5); // (7+5)/(10+5) = 12/15 = 80%
 const att100Fail = computeAttendanceStats({ enabled: true, minPct: 100, attended: 4, held: 5, totalEstimated: 20 });
 assert.strictEqual(att100Fail.isAtRisk, true);
 assert.strictEqual(att100Fail.mustAttendNext, null); // No se puede recuperar 100%
+
+// 5b. Registros fechados: cada sesión cuenta y se puede eliminar.
+const attRecords = { enabled: true, minPct: 80, attended: 0, held: 0, records: [] };
+addAttendanceRecord(attRecords, 'present', '2026-03-09', 'r1');
+addAttendanceRecord(attRecords, 'absent', '2026-03-16', 'r2');
+const statsRecords = computeAttendanceStats(attRecords);
+assert.strictEqual(statsRecords.attended, 1);
+assert.strictEqual(statsRecords.held, 2);
+assert.strictEqual(statsRecords.currentPct, 50);
+assert.strictEqual(statsRecords.records.length, 2);
+assert.strictEqual(attRecords.attended, 1);
+assert.strictEqual(attRecords.held, 2);
+removeAttendanceRecord(attRecords, 'r2');
+assert.strictEqual(computeAttendanceStats(attRecords).held, 1);
+
+// Los contadores antiguos se conservan como base al empezar a usar fechas.
+const attLegacyRecords = { enabled: true, minPct: 80, attended: 8, held: 9, totalEstimated: 30 };
+addAttendanceRecord(attLegacyRecords, 'present', '2026-04-01', 'r3');
+const statsLegacyRecords = computeAttendanceStats(attLegacyRecords);
+assert.strictEqual(statsLegacyRecords.attended, 9);
+assert.strictEqual(statsLegacyRecords.held, 10);
+assert.strictEqual(statsLegacyRecords.legacyHeld, 9);
+assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(todayIso()), 'todayIso usa formato ISO');
+assert.strictEqual(dmyToIso('12/03/2026'), '2026-03-12');
+assert.strictEqual(dmyToIso('3-7-2026'), '2026-07-03');
 
 // 6. Test findBestMatchingCourse y extractAttendanceData
 const defaultCourses = getDefaultCourses();

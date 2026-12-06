@@ -1548,11 +1548,25 @@ body {
   padding: 0.35rem 0.65rem;
 }
 
-.att-mini-field > span {
+.att-mini-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.att-mini-copy > span {
   font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.att-mini-copy small {
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 1.1;
   color: var(--text-muted);
 }
 
@@ -1574,6 +1588,103 @@ body {
   margin: 0 0 0.85rem;
   font-size: 0.66rem;
   line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.att-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.85rem 0 0.55rem;
+}
+.att-date-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.att-date-row input {
+  width: 150px;
+  min-height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  padding: 0 0.5rem;
+  outline: none;
+}
+.att-date-row input:focus { border-color: var(--red); }
+
+.att-log {
+  border-top: 1px solid var(--border);
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+}
+.att-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.att-log-count {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.att-log-legacy {
+  margin: 0.3rem 0 0;
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+.att-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+.att-log-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.25rem 0.35rem 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.att-log-date {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.73rem;
+  color: var(--text-soft);
+}
+.att-log-row .badge { flex-shrink: 0; }
+.att-log-delete {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.att-log-delete:hover { color: var(--danger); background: var(--danger-soft); }
+.att-log-empty {
+  margin: 0.4rem 0 0;
+  font-size: 0.68rem;
   color: var(--text-muted);
 }
 
