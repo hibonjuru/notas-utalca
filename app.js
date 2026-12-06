@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '40';
+const APP_VERSION = '41';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -3767,7 +3767,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             ? `${attSt.attended}/${attSt.held} sesiones`
             : attSt.estTotal > 0
               ? `≈ ${attSt.estTotal} sesiones estimadas`
-              : 'Sin sesiones registradas';
+              : attSt.blocksPerWeek > 0
+                ? `${attSt.blocksPerWeek} bloque${attSt.blocksPerWeek === 1 ? '' : 's'}/semana · Configura el período`
+                : 'Sin sesiones registradas';
         const roomBadge = course.room
           ? `<span class="badge badge-neutral">Sala ${escapeHtml(course.room)}</span>`
           : '';
@@ -3834,16 +3836,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       </div>
 
       <div class="list-tools">
+        <label class="tool-pill" for="att-schedule-pdf-input">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span>Importar horarios</span>
+          <input type="file" id="att-schedule-pdf-input" accept="application/pdf" hidden />
+        </label>
         <label class="tool-pill" for="att-screenshot-input">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          <span>Subir captura o PDF</span>
+          <span>Importar asistencias</span>
           <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
         </label>
         <button type="button" class="tool-pill" data-action="paste-attendance-text">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
-          <span>Pegar Texto</span>
+          <span>Pegar asistencias</span>
         </button>
       </div>
+      <p class="list-tools-hint">«Importar horarios» lee el PDF de Utalmático. Las capturas o el texto sirven para registrar asistidas y faltas.</p>
+
+      <div id="schedule-import-status" class="ocr-status-box" hidden></div>
+      <div id="schedule-import-preview" class="ocr-preview-box" hidden></div>
 
       <div id="att-ocr-status" class="ocr-status-box" hidden></div>
       <div id="att-ocr-preview" class="ocr-preview-box" hidden></div>
@@ -4221,6 +4232,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           <span>Detectado en ${escapeHtml(fileName || 'el PDF')}</span>
           <span style="color:var(--text-muted);font-weight:500;">${parsed.length} ramo${parsed.length === 1 ? '' : 's'}</span>
         </div>
+        <p class="schedule-preview-hint">Se activará el control de asistencia en los ramos marcados.</p>
         ${rows}
         <div class="schedule-preview-actions">
           <button type="button" class="btn btn-sm btn-red" data-action="apply-schedule-import">Aplicar</button>
@@ -4257,6 +4269,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   async function handleSchedulePdfImport(courseId, file) {
+    // Al cambiar de flujo, oculta mensajes/vistas previas del importador de
+    // asistencias para no dejar cajas rojas vacías o avisos viejos.
+    ['att-ocr-status', 'att-ocr-preview', 'single-att-ocr-status', 'single-att-ocr-preview'].forEach(
+      (id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.hidden = true;
+          el.style.display = 'none';
+          el.textContent = '';
+        }
+      }
+    );
     const statusEl = document.getElementById('schedule-import-status');
     if (statusEl) {
       statusEl.hidden = false;
@@ -4286,7 +4310,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         return;
       }
       pendingScheduleImport = { courseId, parsed, fileName: file.name };
-      if (statusEl) statusEl.textContent = '';
+      if (statusEl) {
+        statusEl.textContent = '';
+        statusEl.hidden = true;
+        statusEl.style.display = 'none';
+      }
       renderScheduleImportPreview();
     } catch {
       if (statusEl) {
@@ -5097,6 +5125,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   async function runAttendanceOcrOnImageFile(file, targetCourseId = null) {
     if (!file) return;
+    ['schedule-import-status', 'schedule-import-preview'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.hidden = true;
+        el.style.display = 'none';
+        el.textContent = '';
+      }
+    });
     const statusEl = document.getElementById(targetCourseId ? 'single-att-ocr-status' : 'att-ocr-status');
     const previewEl = document.getElementById(targetCourseId ? 'single-att-ocr-preview' : 'att-ocr-preview');
     if (statusEl) {
@@ -5160,6 +5196,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }
         });
         text = result?.data?.text || '';
+      }
+
+      // El PDF de horario también se sube a veces desde esta pantalla. No es
+      // un registro de asistencia: se avisa y se evita intentar OCR inútil.
+      if (
+        /HORARIO/i.test(text) &&
+        /(LUNES|MARTES|MI[ÉE]RCOLES|JUEVES|VIERNES)/i.test(text) &&
+        /(CATEDRA|LABORATORIO|PRACTICA|AYUDANTIA)/i.test(text)
+      ) {
+        if (statusEl) {
+          statusEl.textContent =
+            'Este archivo es un horario, no un registro de asistencia. Para cargarlo, entra al ramo y usa «Importar horario (PDF)».';
+        }
+        return;
       }
 
       let detected = extractAttendanceData(text, targetCourseId, state.courses);
@@ -5531,6 +5581,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         if (isPdf) runPdfImportOnNotes(file);
         else runOcrOnImageFile(file);
+      } else if (target.id === 'att-schedule-pdf-input') {
+        const file = target.files?.[0];
+        target.value = '';
+        if (file) handleSchedulePdfImport(null, file);
       } else if (target.id === 'att-screenshot-input') {
         const file = target.files?.[0];
         target.value = '';
@@ -6071,6 +6125,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               held: 0,
               totalEstimated: null
             };
+            // Aplicar un horario implica querer controlar la asistencia de ese
+            // ramo: si no se activa, el ramo queda fuera de la lista.
+            target.attendance.enabled = true;
             target.attendance.schedule = {};
             SCHEDULE_DAYS.forEach(({ key }) => {
               const ranges = pc.days[key];
@@ -6091,11 +6148,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             previewEl.style.display = 'none';
             previewEl.innerHTML = '';
           }
+          const statusEl = document.getElementById('schedule-import-status');
+          if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.hidden = true;
+            statusEl.style.display = 'none';
+          }
           saveState();
           const applied = appliedTargets.size;
           if (applied > 0) {
             showCloudBanner(`Horario aplicado a ${applied} ramo${applied === 1 ? '' : 's'}.`, 'ok');
-            refreshAttendanceUi(courseId);
+            if (courseId) refreshAttendanceUi(courseId);
+            else renderAll();
           } else {
             showCloudBanner('No se aplicó ningún horario.', 'warn');
             renderAll();

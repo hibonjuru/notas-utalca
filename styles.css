@@ -3252,6 +3252,12 @@ body {
   font-family: inherit;
 }
 .tool-pill:active { transform: scale(0.97); }
+.list-tools-hint {
+  margin: -0.35rem 0 0.8rem;
+  font-size: 0.67rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
 
 .empty-state {
   text-align: center;
@@ -3493,7 +3499,19 @@ body {
   padding: 0 0.5rem;
 }
 .schedule-preview-row:last-of-type { border-bottom: 0; }
-.schedule-preview-row input[type='checkbox'] { margin-top: 0.2rem; flex-shrink: 0; }
+.schedule-preview-row input[type='checkbox'] {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--red);
+}
+.schedule-preview-hint {
+  margin: 0;
+  padding: 0.5rem 0.9rem 0.35rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
 .schedule-preview-name { font-size: 0.82rem; font-weight: 600; color: var(--text); }
 .schedule-preview-detail { font-size: 0.71rem; color: var(--text-muted); margin-top: 0.1rem; line-height: 1.4; }
 .schedule-preview-actions { padding: 0.65rem 0.9rem; display: flex; gap: 0.45rem; flex-wrap: wrap; }
