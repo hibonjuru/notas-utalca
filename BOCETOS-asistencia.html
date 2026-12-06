@@ -362,9 +362,17 @@
   .m-catchup-title { font-size: 0.72rem; font-weight: 800; color: var(--text); }
   .m-catchup-count { font-size: 0.6rem; font-weight: 700; color: var(--text-muted); }
   .m-catchup-label { font-size: 0.58rem; color: var(--warn-text); margin-top: 4px; }
-  .m-catchup-class { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 2px; }
-  .m-catchup-class strong { font-size: 0.78rem; color: var(--text); }
-  .m-catchup-class span { font-size: 0.65rem; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+  .m-catchup-class { display: flex; align-items: center; gap: 8px; margin: 3px 0 0; }
+  .m-datebox {
+    width: 36px; height: 38px; border-radius: 8px; flex-shrink: 0;
+    background: var(--surface); border: 1px solid var(--warn-border);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .m-datebox strong { font-size: 0.9rem; line-height: 1; color: var(--text); }
+  .m-datebox small { font-size: 0.48rem; font-weight: 800; letter-spacing: 0.05em; color: var(--warn-text); margin-top: 1px; }
+  .m-datecopy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .m-datecopy strong { font-size: 0.7rem; color: var(--text); }
+  .m-datecopy span { font-size: 0.6rem; color: var(--text-soft); font-variant-numeric: tabular-nums; }
   .m-catchup-actions { display: flex; gap: 5px; margin-top: 7px; }
   .m-catchup-actions .m-btn { flex: 1; }
   .m-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
@@ -614,7 +622,7 @@
                 <span class="m-eyebrow">Registrar clase</span>
                 <span class="m-date-chip">
                   <svg class="m-icon" style="width:13px;height:13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                  Hoy · vie 5 dic
+                  Hoy
                 </span>
               </div>
               <div class="m-actions">
@@ -632,7 +640,7 @@
             <div class="m-catchup">
               <div class="m-catchup-top"><span class="m-catchup-title">Ponte al día</span><span class="m-catchup-count">13 de 15 clases</span></div>
               <div class="m-catchup-label">Primera clase sin registro</div>
-              <div class="m-catchup-class"><strong>mié 3 dic</strong><span>12:00–13:00</span></div>
+              <div class="m-catchup-class"><span class="m-datebox"><strong>3</strong><small>DIC</small></span><span class="m-datecopy"><strong>Miércoles</strong><span>3 de diciembre · 12:00–13:00</span></span></div>
               <div class="m-catchup-actions">
                 <button class="m-btn m-btn--present m-btn--sm" type="button">Asistí</button>
                 <button class="m-btn m-btn--absent m-btn--sm" type="button">Falté</button>
@@ -647,7 +655,7 @@
 
             <div class="m-card">
               <div class="m-history-head"><span class="m-eyebrow">Historial de fechas</span><span class="m-small-badge" style="color:var(--text-muted)">13 registros</span></div>
-              <div class="m-history-row"><span class="m-history-dot m-dot--ok"></span><span class="m-history-date">mié 3 dic · 10:50–11:50</span><span class="m-badge m-badge--ok">Asistió</span></div>
+              <div class="m-history-row"><span class="m-history-dot m-dot--ok"></span><span class="m-history-date">3 dic · 10:50–11:50</span><span class="m-badge m-badge--ok">Asistió</span></div>
               <div class="m-history-row"><span class="m-history-dot m-dot--bad"></span><span class="m-history-date">vie 28 nov · 08:30–09:30</span><span class="m-badge m-badge--risk">Faltó</span></div>
               <div class="m-history-row"><span class="m-history-dot m-dot--ok"></span><span class="m-history-date">mié 26 nov · 12:00–13:00</span><span class="m-badge m-badge--ok">Asistió</span></div>
             </div>
@@ -695,13 +703,13 @@
             <div class="m-log">
               <div class="m-log-month">Diciembre</div>
               <div class="m-log-row m-log-row--pending">
-                <span class="m-log-date">mié 3 dic</span>
+                <span class="m-log-date">3 dic</span>
                 <span class="m-log-time">12:00–13:00</span>
                 <span class="m-badge m-badge--warn">Pendiente</span>
                 <span class="m-log-actions"><button class="m-btn m-btn--present" type="button">Asistí</button><button class="m-btn m-btn--absent" type="button">Falté</button></span>
               </div>
               <div class="m-log-row">
-                <span class="m-log-date">mié 3 dic</span>
+                <span class="m-log-date">3 dic</span>
                 <span class="m-log-time">10:50–11:50</span>
                 <span class="m-history-dot m-dot--ok"></span>
                 <span class="m-badge m-badge--ok">Asistió</span>
@@ -762,7 +770,7 @@
           <div class="m-catchup-top"><span class="m-catchup-title">Ponte al día</span><span class="m-catchup-count">1 de 3</span></div>
           <div class="m-progress m-progress--warn" style="margin:6px 0 7px;"><span style="width:33%"></span></div>
           <div class="m-catchup-label">Clase pendiente</div>
-          <div class="m-catchup-class"><strong>mié 3 dic</strong><span>12:00–13:00</span></div>
+          <div class="m-catchup-class"><span class="m-datebox"><strong>3</strong><small>DIC</small></span><span class="m-datecopy"><strong>Miércoles</strong><span>3 de diciembre · 12:00–13:00</span></span></div>
           <div class="m-catchup-actions"><button class="m-btn m-btn--present" type="button">Asistí</button><button class="m-btn m-btn--absent" type="button">Falté</button></div>
         </div>
       </div>
@@ -772,11 +780,11 @@
         <p class="m-sub">Todas las clases por registrar, con acción directa.</p>
         <div class="m-log">
           <div class="m-log-row m-log-row--pending">
-            <span class="m-log-date">mié 3 dic</span><span class="m-log-time">12:00–13:00</span>
+            <span class="m-log-date">3 dic</span><span class="m-log-time">12:00–13:00</span>
             <span class="m-log-actions"><button class="m-btn m-btn--present" type="button">Asistí</button><button class="m-btn m-btn--absent" type="button">Falté</button></span>
           </div>
           <div class="m-log-row m-log-row--pending">
-            <span class="m-log-date">mié 3 dic</span><span class="m-log-time">10:50–11:50</span>
+            <span class="m-log-date">3 dic</span><span class="m-log-time">10:50–11:50</span>
             <span class="m-log-actions"><button class="m-btn m-btn--present" type="button">Asistí</button><button class="m-btn m-btn--absent" type="button">Falté</button></span>
           </div>
         </div>
@@ -786,7 +794,7 @@
         <h3>Registro fechado</h3>
         <p class="m-sub">Asistió o faltó, con hora y borrado.</p>
         <div class="m-log">
-          <div class="m-log-row"><span class="m-log-date">mié 3 dic</span><span class="m-log-time">10:50–11:50</span><span class="m-history-dot m-dot--ok"></span><span class="m-badge m-badge--ok">Asistió</span><span class="m-chevron" style="font-size:0.8rem;">×</span></div>
+          <div class="m-log-row"><span class="m-log-date">3 dic</span><span class="m-log-time">10:50–11:50</span><span class="m-history-dot m-dot--ok"></span><span class="m-badge m-badge--ok">Asistió</span><span class="m-chevron" style="font-size:0.8rem;">×</span></div>
           <div class="m-log-row"><span class="m-log-date">vie 28 nov</span><span class="m-log-time">08:30–09:30</span><span class="m-history-dot m-dot--bad"></span><span class="m-badge m-badge--risk">Faltó</span><span class="m-chevron" style="font-size:0.8rem;">×</span></div>
         </div>
       </div>

@@ -1531,22 +1531,24 @@ body {
 
 .attendance-inputs-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
   margin-bottom: 0.55rem;
 }
 
 .att-mini-field {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: 44px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.05rem;
+  min-height: 48px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 0.35rem 0.65rem;
+  padding: 0.4rem 0.55rem;
 }
+.att-mini-field--readonly { background: var(--surface); }
 
 .att-mini-copy {
   display: flex;
@@ -1556,7 +1558,7 @@ body {
 }
 
 .att-mini-copy > span {
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1564,25 +1566,32 @@ body {
 }
 
 .att-mini-copy small {
-  font-size: 0.6rem;
+  font-size: 0.56rem;
   font-weight: 600;
   line-height: 1.1;
   color: var(--text-muted);
 }
 
 .att-mini-field input {
-  width: 52px;
+  width: 100%;
   border: none;
   background: transparent;
-  text-align: right;
+  text-align: left;
   font-family: inherit;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: var(--text);
   outline: none;
-  min-height: 36px;
+  min-height: 28px;
+  padding: 0;
 }
 .att-mini-field input:focus { color: var(--red); }
+.att-mini-number {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+}
 
 .att-controls-hint {
   margin: 0 0 0.85rem;
@@ -1623,14 +1632,45 @@ body {
 }
 .att-catchup-class {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.78rem;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--text);
 }
-.att-catchup-class span {
-  font-size: 0.72rem;
+.att-catchup-datebox {
+  width: 38px;
+  height: 42px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--warn-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.att-catchup-datebox strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text);
+}
+.att-catchup-datebox small {
+  margin-top: 1px;
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--warn-text);
+}
+.att-catchup-datecopy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.att-catchup-datecopy strong { font-size: 0.76rem; font-weight: 700; }
+.att-catchup-datecopy span {
+  font-size: 0.65rem;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -1656,6 +1696,91 @@ body {
   font-weight: 600;
   color: var(--ok);
 }
+
+.att-config {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-bottom: 0.75rem;
+  overflow: hidden;
+}
+.att-config-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+}
+.att-config-summary::-webkit-details-marker { display: none; }
+.att-config-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--red-soft);
+  color: var(--red);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.att-config-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.att-config-copy strong { font-size: 0.76rem; font-weight: 700; color: var(--text); }
+.att-config-copy small {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.att-config-chevron {
+  color: var(--text-muted);
+  font-size: 1rem;
+  transition: transform 0.2s var(--ease-out);
+  flex-shrink: 0;
+}
+.att-config[open] .att-config-chevron { transform: rotate(90deg); }
+.att-config-body {
+  padding: 0 0.8rem 0.8rem;
+  border-top: 1px solid var(--border);
+}
+.att-config-body .period-card { margin-top: 0.75rem; }
+
+.att-history {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  margin-top: 0.75rem;
+  overflow: hidden;
+}
+.att-history-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.65rem;
+  cursor: pointer;
+}
+.att-history-summary::-webkit-details-marker { display: none; }
+.att-history-title { flex: 1; font-size: 0.72rem; font-weight: 700; color: var(--text); }
+.att-history-count { font-size: 0.64rem; color: var(--text-muted); }
+.att-history-chevron {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  transition: transform 0.2s var(--ease-out);
+}
+.att-history[open] .att-history-chevron { transform: rotate(90deg); }
+.att-history-body {
+  padding: 0 0.65rem 0.55rem;
+  border-top: 1px solid var(--border);
+}
+.att-history-body .att-log-list { margin-top: 0.35rem; }
 
 .att-date-row {
   display: flex;
@@ -3512,6 +3637,64 @@ body {
 .ramo-list.is-editing .ramo-delete-btn { display: flex; }
 
 .list-tools { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.att-list-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.att-list-summary > div {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.6rem 0.65rem;
+}
+.att-list-summary span {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.att-list-summary strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 1.05rem;
+  line-height: 1.1;
+}
+.tool-pill--primary {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+  color: var(--red);
+  font-weight: 700;
+}
+.list-tools-more { position: relative; }
+.list-tools-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.list-tools-more > summary::-webkit-details-marker { display: none; }
+.list-tools-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-hover);
+}
+.list-tools-menu .tool-pill {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+}
 .tool-pill {
   min-height: 40px;
   padding: 0.35rem 0.7rem;
@@ -3609,6 +3792,17 @@ body {
 
 /* ---------- Asistencia: KPI, tarjeta y periodo ---------- */
 .att-summary .kpi-val { font-size: 1.5rem; }
+.att-section-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 0.55rem;
+}
+.att-progress--hero {
+  grid-column: 1 / -1;
+  margin: 0.1rem 0 0;
+}
+.att-progress.is-risk > span { background: var(--danger); }
 .att-card {
   padding: 1rem;
   border-radius: 12px;

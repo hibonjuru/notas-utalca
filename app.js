@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1749,6 +1749,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let manualScheduleOpen = false;
   let pendingScheduleImport = null;
   let importTab = 'captura';
+  const attendanceConfigOpen = {};
+  const attendanceHistoryOpen = {};
   const openSubnotes = new Set();
 
   let subdivideTarget = {
@@ -4004,6 +4006,31 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
      ========================================================================== */
   function renderAsistenciasCourseList() {
     const attendanceCourses = state.courses.filter((course) => course.attendance && course.attendance.enabled);
+    attendanceCourses.sort((a, b) => {
+      const pendingA = Boolean(attendancePendingRecord(a.attendance));
+      const pendingB = Boolean(attendancePendingRecord(b.attendance));
+      if (pendingA !== pendingB) return pendingA ? -1 : 1;
+      const riskA = computeAttendanceStats(a.attendance).isAtRisk;
+      const riskB = computeAttendanceStats(b.attendance).isAtRisk;
+      if (riskA !== riskB) return riskA ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    const pendingCount = attendanceCourses.filter((course) =>
+      Boolean(attendancePendingRecord(course.attendance))
+    ).length;
+    const riskCount = attendanceCourses.filter(
+      (course) => computeAttendanceStats(course.attendance).isAtRisk
+    ).length;
+    const withData = attendanceCourses
+      .map((course) => computeAttendanceStats(course.attendance))
+      .filter((attSt) => attSt.held > 0);
+    const avgPct =
+      withData.length > 0
+        ? Math.round(
+            (withData.reduce((total, attSt) => total + attSt.currentPct, 0) / withData.length) * 10
+          ) / 10
+        : null;
 
     const itemsHtml = attendanceCourses
       .map((course) => {
@@ -4099,23 +4126,38 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         </div>
       </div>
 
+      ${
+        attendanceCourses.length > 0
+          ? `<div class="att-list-summary">
+              <div><span>Promedio</span><strong>${avgPct !== null ? `${avgPct}%` : '—'}</strong></div>
+              <div><span>Pendientes</span><strong>${pendingCount}</strong></div>
+              <div><span>En riesgo</span><strong>${riskCount}</strong></div>
+            </div>`
+          : ''
+      }
+
       <div class="list-tools">
-        <label class="tool-pill" for="att-schedule-pdf-input">
+        <label class="tool-pill tool-pill--primary" for="att-schedule-pdf-input">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-          <span>Importar horarios</span>
+          <span>Importar horario</span>
           <input type="file" id="att-schedule-pdf-input" accept="application/pdf" hidden />
         </label>
-        <label class="tool-pill" for="att-screenshot-input">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          <span>Importar asistencias</span>
-          <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
-        </label>
-        <button type="button" class="tool-pill" data-action="paste-attendance-text">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
-          <span>Pegar asistencias</span>
-        </button>
+        <details class="list-tools-more">
+          <summary class="tool-pill">Más opciones</summary>
+          <div class="list-tools-menu">
+            <label class="tool-pill" for="att-screenshot-input">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span>Importar asistencias</span>
+              <input type="file" id="att-screenshot-input" accept="image/*,application/pdf" hidden />
+            </label>
+            <button type="button" class="tool-pill" data-action="paste-attendance-text">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+              <span>Pegar asistencias</span>
+            </button>
+          </div>
+        </details>
       </div>
-      <p class="list-tools-hint">«Importar horarios» lee el PDF de Utalmático. Las capturas o el texto sirven para registrar asistidas y faltas.</p>
+      <p class="list-tools-hint">«Importar horario» lee el PDF de Utalmático. Las capturas o el texto sirven para registrar asistidas y faltas.</p>
 
       <div id="schedule-import-status" class="ocr-status-box" hidden></div>
       <div id="schedule-import-preview" class="ocr-preview-box" hidden></div>
@@ -4153,6 +4195,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (!d) return iso;
     const weekdays = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
     return `${weekdays[new Date(d.y, d.mo - 1, d.d).getDay()]} ${fmtShortDate(iso)}`;
+  }
+
+  function fmtCalendarDate(iso) {
+    const d = parseIsoDate(iso);
+    if (!d) return { day: '', month: '', weekday: '', label: iso };
+    const monthsShort = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+    const monthsLong = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const date = new Date(d.y, d.mo - 1, d.d);
+    const year = d.y !== new Date().getFullYear() ? ` de ${d.y}` : '';
+    return {
+      day: String(d.d),
+      month: monthsShort[d.mo - 1],
+      weekday: weekdays[date.getDay()],
+      label: `${d.d} de ${monthsLong[d.mo - 1]}${year}`
+    };
   }
 
   function rangeToDisplay(raw) {
@@ -4385,34 +4443,60 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     `;
   }
 
+  function attendanceConfigSummary(course, attSt) {
+    const start = course.attendance.startDate;
+    const end = course.attendance.endDate;
+    const dates = start && end ? `${fmtShortDate(start)} – ${fmtShortDate(end)}` : 'Configura el período';
+    const blocks =
+      attSt.blocksPerWeek > 0
+        ? `${attSt.blocksPerWeek} bloque${attSt.blocksPerWeek === 1 ? '' : 's'}/semana`
+        : 'Sin horario';
+    return `${dates} · ${blocks}`;
+  }
+
   function renderAttBoxSections(course, attSt) {
+    const open = Boolean(attendanceConfigOpen[course.id]);
     return `
-      ${renderPeriodCardInner(course, attSt)}
+      <details class="att-config" data-att-config data-course-id="${course.id}" ${open ? 'open' : ''}>
+        <summary class="att-config-summary">
+          <span class="att-config-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </span>
+          <span class="att-config-copy">
+            <strong>Período y horario</strong>
+            <small data-att-config-summary="${course.id}">${escapeHtml(attendanceConfigSummary(course, attSt))}</small>
+          </span>
+          <span class="att-config-chevron" aria-hidden="true">›</span>
+        </summary>
+        <div class="att-config-body">
+          ${renderPeriodCardInner(course, attSt)}
 
-      <label class="import-tile" for="course-schedule-pdf-input">
-        <span class="import-tile-icon">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>
-        </span>
-        <span class="import-tile-copy">
-          <span class="import-tile-title">Importar horario (PDF)</span>
-          <span class="import-tile-sub">Sube el PDF de Utalmático y detectamos el horario de este ramo.</span>
-        </span>
-        <input type="file" id="course-schedule-pdf-input" data-course-id="${course.id}" accept="application/pdf" hidden />
-      </label>
-      <p class="import-tile-hint">El PDF se procesa en tu dispositivo. Revisa la detección antes de aplicar.</p>
+          <label class="import-tile" for="course-schedule-pdf-input">
+            <span class="import-tile-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>
+            </span>
+            <span class="import-tile-copy">
+              <span class="import-tile-title">Importar horario (PDF)</span>
+              <span class="import-tile-sub">Sube el PDF de Utalmático y detectamos el horario de este ramo.</span>
+            </span>
+            <input type="file" id="course-schedule-pdf-input" data-course-id="${course.id}" accept="application/pdf" hidden />
+          </label>
+          <p class="import-tile-hint">El PDF se procesa en tu dispositivo. Revisa la detección antes de aplicar.</p>
 
-      <div id="schedule-import-status" class="ocr-status-box" hidden></div>
-      <div id="schedule-import-preview" class="ocr-preview-box" hidden></div>
+          <div id="schedule-import-status" class="ocr-status-box" hidden></div>
+          <div id="schedule-import-preview" class="ocr-preview-box" hidden></div>
 
-      ${renderScheduleBlockInner(course, attSt)}
+          ${renderScheduleBlockInner(course, attSt)}
 
-      <div class="manual-schedule">
-        <button type="button" class="manual-schedule-toggle" data-action="toggle-manual-schedule" data-course-id="${course.id}" aria-expanded="${manualScheduleOpen ? 'true' : 'false'}">
-          <span>Configurar manualmente</span>
-          <span>${manualScheduleOpen ? '▴' : '▾'}</span>
-        </button>
-        ${manualScheduleOpen ? renderManualScheduleBody(course, attSt) : ''}
-      </div>
+          <div class="manual-schedule">
+            <button type="button" class="manual-schedule-toggle" data-action="toggle-manual-schedule" data-course-id="${course.id}" aria-expanded="${manualScheduleOpen ? 'true' : 'false'}">
+              <span>Configurar manualmente</span>
+              <span>${manualScheduleOpen ? '▴' : '▾'}</span>
+            </button>
+            ${manualScheduleOpen ? renderManualScheduleBody(course, attSt) : ''}
+          </div>
+        </div>
+      </details>
     `;
   }
 
@@ -4460,6 +4544,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
     const resultEl = document.querySelector(`[data-period-result="${courseId}"]`);
     if (resultEl) resultEl.innerHTML = periodResultHtml(attSt);
+
+    const configSummaryEl = document.querySelector(`[data-att-config-summary="${courseId}"]`);
+    if (configSummaryEl) {
+      configSummaryEl.textContent = attendanceConfigSummary(course, attSt);
+    }
 
     const blockEl = document.querySelector(`[data-schedule-block="${courseId}"]`);
     if (blockEl) blockEl.outerHTML = renderScheduleBlockInner(course, attSt);
@@ -4775,12 +4864,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <span class="kpi-val" style="color:${stateColor}">${stateVal}</span>
         <span class="kpi-note">${escapeHtml(stateNote)}</span>
       </div>
+      <div class="att-progress att-progress--hero ${attSt.isAtRisk ? 'is-risk' : ''}" style="--pct:${hasData ? Math.min(100, attSt.currentPct) : 0}%"><span></span></div>
     `;
   }
 
   function renderAttStatsInner(course, attSt) {
-    const statusCls =
-      attSt.held === 0 ? 'badge-neutral' : attSt.isAtRisk ? 'badge-danger' : 'badge-ok';
     let adviceHtml = '';
     if (attSt.held === 0) {
       adviceHtml = attSt.estTotal > 0
@@ -4810,6 +4898,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const scheduledSessions = attendanceSessionsWithRecords(course.attendance);
     const recordedSessions = scheduledSessions.filter((session) => session.record).length;
     const nextSession = scheduledSessions.find((session) => !session.record) || null;
+    const nextDate = nextSession ? fmtCalendarDate(nextSession.date) : null;
     const sortedRecords = [...(attSt.records || [])].sort(
       (a, b) =>
         String(b.date || '').localeCompare(String(a.date || '')) ||
@@ -4839,17 +4928,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const legacyHeld = attSt.legacyHeld || 0;
 
     return `
-      <div class="att-head">
-        <div>
-          <div class="att-title">Asistencia exigible</div>
-          <div class="att-sub">Mínimo ${attSt.minPct}% · sesiones, no horas</div>
-        </div>
-        <span class="badge ${statusCls}">
-          ${attSt.held > 0 ? `${attSt.currentPct}% (${attSt.attended}/${attSt.held})` : 'Sin registros'}
-        </span>
-      </div>
-
-      <div class="att-progress" style="--pct:${attSt.held > 0 ? Math.min(100, attSt.currentPct) : 0}%"><span></span></div>
+      <div class="att-section-title">Registrar sesión</div>
 
       <label class="att-date-row">
         <span class="att-date-label">Fecha de la sesión</span>
@@ -4897,6 +4976,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             data-course-id="${course.id}"
           />
         </label>
+        <div class="att-mini-field att-mini-field--readonly">
+          <span class="att-mini-copy">
+            <span>Faltadas</span>
+          </span>
+          <strong class="att-mini-number">${Math.max(0, attSt.held - attSt.attended)}</strong>
+        </div>
         <label class="att-mini-field">
           <span class="att-mini-copy">
             <span>Realizadas</span>
@@ -4925,8 +5010,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 nextSession
                   ? `<p class="att-catchup-sub">Primera clase sin registro:</p>
                     <div class="att-catchup-class">
-                      <strong>${escapeHtml(fmtSessionDate(nextSession.date))}</strong>
-                      <span>${escapeHtml(nextSession.start)}–${escapeHtml(nextSession.end)}</span>
+                      <span class="att-catchup-datebox" aria-hidden="true"><strong>${escapeHtml(nextDate.day)}</strong><small>${escapeHtml(nextDate.month)}</small></span>
+                      <span class="att-catchup-datecopy">
+                        <strong>${escapeHtml(nextDate.weekday)}</strong>
+                        <span>${escapeHtml(nextDate.label)} · ${escapeHtml(nextSession.start)}–${escapeHtml(nextSession.end)}</span>
+                      </span>
                     </div>
                     <div class="att-catchup-actions">
                       <button type="button" class="btn btn-sm att-catchup-present" data-action="att-catchup-mark" data-status="present" data-course-id="${course.id}" data-date="${escapeHtml(nextSession.date)}" data-start="${escapeHtml(nextSession.start)}" data-end="${escapeHtml(nextSession.end)}">Asistí</button>
@@ -4942,22 +5030,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         ${adviceHtml}
       </div>
 
-      <div class="att-log">
-        <div class="att-log-head">
-          <span>Registro de fechas</span>
-          <span class="att-log-count">${sortedRecords.length} registro${sortedRecords.length === 1 ? '' : 's'}</span>
+      <details class="att-history" data-att-history data-course-id="${course.id}" ${attendanceHistoryOpen[course.id] === false ? '' : 'open'}>
+        <summary class="att-history-summary">
+          <span class="att-history-title">Historial de fechas</span>
+          <span class="att-history-count">${sortedRecords.length} registro${sortedRecords.length === 1 ? '' : 's'}</span>
+          <span class="att-history-chevron" aria-hidden="true">›</span>
+        </summary>
+        <div class="att-history-body">
+          ${
+            legacyHeld > 0
+              ? `<p class="att-log-legacy">Incluye ${legacyHeld} sesión${legacyHeld === 1 ? '' : 'es'} anteriores sin fecha.</p>`
+              : ''
+          }
+          ${
+            sortedRecords.length > 0
+              ? `<div class="att-log-list">${recordRows}</div>`
+              : '<p class="att-log-empty">Aún no hay fechas registradas.</p>'
+          }
         </div>
-        ${
-          legacyHeld > 0
-            ? `<p class="att-log-legacy">Incluye ${legacyHeld} sesión${legacyHeld === 1 ? '' : 'es'} anteriores sin fecha.</p>`
-            : ''
-        }
-        ${
-          sortedRecords.length > 0
-            ? `<div class="att-log-list">${recordRows}</div>`
-            : '<p class="att-log-empty">Aún no hay fechas registradas.</p>'
-        }
-      </div>
+      </details>
     `;
   }
 
@@ -6115,6 +6206,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             simSaveTimer = null;
           }
           saveState(true);
+        }
+      },
+      true
+    );
+
+    mainContainer.addEventListener(
+      'toggle',
+      (e) => {
+        const el = e.target;
+        if (!el || !el.dataset) return;
+        if (el.matches('details[data-att-config]')) {
+          attendanceConfigOpen[el.dataset.courseId] = el.open;
+        } else if (el.matches('details[data-att-history]')) {
+          attendanceHistoryOpen[el.dataset.courseId] = el.open;
         }
       },
       true
