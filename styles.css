@@ -3690,6 +3690,56 @@ body {
   gap: 0.4rem;
   margin-top: 0.75rem;
 }
+.semester-group-title {
+  margin: 1rem 0 0.45rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.semester-empty {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+.semester-import-preview {
+  margin: 0.5rem 0 0.6rem;
+}
+.semester-import-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+.semester-import-summary strong { color: var(--red); font-size: 0.74rem; }
+.semester-import-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.74rem;
+  color: var(--text-soft);
+  max-height: 13rem;
+  overflow-y: auto;
+}
+.semester-import-list li { margin-bottom: 0.3rem; line-height: 1.35; }
+.semester-import-list li span {
+  display: block;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+.semester-form-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .semester-move-list {
   display: flex;
   flex-direction: column;

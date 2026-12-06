@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '54';
+const APP_VERSION = '55';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1814,6 +1814,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let semesterFormMode = null;
   let semesterFormDraft = null;
   let semesterMoveMode = false;
+  let semesterImportTargetId = null;
+  let semesterImportCourses = [];
+  let semesterImportText = '';
   const attendanceConfigOpen = {};
   const attendanceHistoryOpen = {};
   const openSubnotes = new Set();
@@ -2430,6 +2433,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (!existing.has(course.id)) target.courses.push(course);
     });
     return moving.length;
+  }
+
+  function addCoursesToSemesterArchive(semesterId, courses) {
+    const target = state.semesterArchives.find((semester) => semester.id === semesterId);
+    if (!target) return { added: 0, skipped: 0 };
+    target.courses = Array.isArray(target.courses) ? target.courses : [];
+    let added = 0;
+    let skipped = 0;
+    (Array.isArray(courses) ? courses : []).forEach((course) => {
+      if (findCourseForSync(target.courses, course)) {
+        skipped += 1;
+        return;
+      }
+      target.courses.push(normalizeCourseShape(course));
+      added += 1;
+    });
+    return { added, skipped };
   }
 
   function updateSemesterMeta(id, meta) {
@@ -3069,6 +3089,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       semesterFormMode = null;
       semesterFormDraft = null;
       semesterMoveMode = false;
+      semesterImportTargetId = null;
+      semesterImportCourses = [];
+      semesterImportText = '';
     }
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
@@ -3302,7 +3325,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           <div class="section-nav-sub">${escapeHtml(activeSemesterName)} · resumen rápido</div>
         </div>
         <div class="section-nav-actions">
-          <button type="button" class="btn btn-sm semester-nav-btn" data-nav="semestres">
+          <button type="button" class="btn btn-sm semester-nav-btn" data-nav="semestres" title="Ver semestres anteriores" aria-label="Ver semestres anteriores">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
             ${escapeHtml(activeSemesterName)}
           </button>
@@ -3460,7 +3483,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     let suggestedMissing = null;
     if (!semesters.some((semester) => semester.name === currentMeta.name)) {
       suggestedMissing = currentMeta;
-    } else {
+    } else if (state.semesterArchives.length === 0) {
       const previous = previousSemesterMeta(activeMeta);
       if (!semesters.some((semester) => semester.name === previous.name)) {
         suggestedMissing = previous;
@@ -3470,9 +3493,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       semesterFormDraft || suggestNewSemester();
     const editing = semesterFormMode && semesterFormMode !== 'new';
     const formOpen = Boolean(semesterFormMode);
+    const importTarget = semesterImportTargetId
+      ? state.semesterArchives.find((semester) => semester.id === semesterImportTargetId)
+      : null;
 
-    const cards = semesters
-      .map((semester) => {
+    const renderCard = (semester) => {
         const inRange = semesterContainsDate(semester, today);
         const courseCount = semester.courses.length;
         const badges = [
@@ -3498,7 +3523,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               ${
                 semester.active
                   ? '<span class="semester-current-label">Semestre abierto</span>'
-                  : `<button type="button" class="btn btn-sm btn-red" data-action="activate-semester" data-semester-id="${semester.id}">Abrir</button>`
+                  : `<button type="button" class="btn btn-sm btn-red" data-action="activate-semester" data-semester-id="${semester.id}">Ver</button>
+                     <button type="button" class="btn btn-sm" data-action="open-semester-import" data-semester-id="${semester.id}">Cargar ramos</button>`
               }
               <button type="button" class="btn btn-sm" data-action="edit-semester" data-semester-id="${semester.id}">Editar</button>
               ${
@@ -3513,19 +3539,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               }
             </div>
           </div>`;
-      })
-      .join('');
+      };
+    const activeSemester = semesters.find((semester) => semester.active);
+    const archivedSemesters = semesters.filter((semester) => !semester.active);
+    const activeCard = activeSemester ? renderCard(activeSemester) : '';
+    const archivedCards = archivedSemesters.map(renderCard).join('');
 
     return `
       <div class="section-nav-header">
         <button type="button" class="btn btn-sm" data-nav="home">← Volver a Inicio</button>
-        <div class="section-nav-actions">
-          <button type="button" class="btn btn-sm btn-red" data-action="open-semester-form">Nuevo semestre</button>
-        </div>
       </div>
 
-      <h2 class="section-nav-title">Semestres</h2>
-      <p class="section-nav-sub">El semestre que incluye la fecha de hoy se abre automáticamente. Los anteriores quedan guardados con sus ramos y notas.</p>
+      <h2 class="section-nav-title">Semestres anteriores</h2>
+      <p class="section-nav-sub">El semestre actual se abre solo según la fecha. Los anteriores quedan guardados aquí para consultarlos o cargar sus ramos cuando los necesites.</p>
 
       ${
         formOpen
@@ -3592,14 +3618,45 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           : ''
       }
 
-      <div class="semester-list">${cards}</div>
+      ${
+        importTarget
+          ? `<div class="semester-form">
+              <div class="semester-form-head">
+                <h3>Cargar ramos en ${escapeHtml(importTarget.name)}</h3>
+                <button type="button" class="semester-form-close" data-action="cancel-semester-import" aria-label="Cerrar">×</button>
+              </div>
+              <p class="semester-form-hint">Pega el texto completo del semestre. Puedes incluir varios ramos a la vez; se guardarán aquí sin cambiar el semestre actual.</p>
+              <textarea id="semester-import-textarea" class="paste-textarea" placeholder="Pega los ramos de ${escapeHtml(importTarget.name)} con sus fechas, notas y porcentajes...">${escapeHtml(semesterImportText)}</textarea>
+              <div id="semester-import-preview" class="semester-import-preview"></div>
+              <div class="semester-form-actions">
+                <button type="button" class="btn btn-sm btn-red" data-action="save-semester-import" ${semesterImportCourses.length === 0 ? 'disabled' : ''}>${
+                  semesterImportCourses.length > 0
+                    ? `Guardar ${semesterImportCourses.length} ramo${semesterImportCourses.length === 1 ? '' : 's'}`
+                    : 'Guardar ramos'
+                }</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-semester-import">Cancelar</button>
+              </div>
+            </div>`
+          : ''
+      }
+
+      <h3 class="semester-group-title">Semestre actual</h3>
+      <div class="semester-list">${activeCard}</div>
+
+      <h3 class="semester-group-title">Semestres anteriores</h3>
+      ${
+        archivedCards
+          ? `<div class="semester-list">${archivedCards}</div>`
+          : '<p class="semester-empty">Aún no hay semestres anteriores guardados.</p>'
+      }
 
       <div class="semester-tools">
+        <button type="button" class="btn btn-sm" data-action="open-semester-form">Nuevo semestre</button>
         ${suggestedMissing ? `<button type="button" class="btn btn-sm" data-action="create-missing-semester" data-name="${escapeHtml(suggestedMissing.name)}" data-start="${suggestedMissing.startDate}" data-end="${suggestedMissing.endDate}">Crear ${escapeHtml(suggestedMissing.name)}</button>` : ''}
         <button type="button" class="btn btn-sm" data-action="split-semester-courses">Separar ramos por fecha</button>
       </div>
 
-      <p class="semester-footnote">Se guardan los ramos, notas, asistencia y respaldos de cada semestre. Al abrir uno anterior puedes consultarlo sin perder el actual.</p>
+      <p class="semester-footnote">Cada semestre conserva sus ramos, notas y asistencia. Cargar ramos en un semestre anterior no cambia el semestre actual.</p>
     `;
   }
 
@@ -5823,7 +5880,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             <span class="account-action-icon">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
             </span>
-            <span><b>Gestionar semestres</b><small>${escapeHtml(state.semester ? state.semester.name : 'Semestre')} · ${1 + state.semesterArchives.length}</small></span>
+            <span><b>Ver semestres anteriores</b><small>${state.semesterArchives.length} guardado${state.semesterArchives.length === 1 ? '' : 's'} · actual ${escapeHtml(state.semester ? state.semester.name : '—')}</small></span>
           </button>
           <button type="button" class="account-action-tile" data-action="export-data">
             <span class="account-action-icon">
@@ -6237,6 +6294,72 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         navigateTo('promedios', pendingImportCourse.id);
       };
     }
+  }
+
+  function parseCoursesFromPastedText(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    const many = UtalcaParser.parseMany(text);
+    if (many.length > 1) return many;
+    const single = UtalcaParser.parse(text);
+    return single && single.name ? [single] : [];
+  }
+
+  function updateSemesterImportPreview(rawText) {
+    semesterImportText = rawText;
+    const previewEl = document.getElementById('semester-import-preview');
+    const saveBtn = document.querySelector('[data-action="save-semester-import"]');
+    const courses = parseCoursesFromPastedText(rawText);
+    semesterImportCourses = courses;
+
+    if (saveBtn) {
+      saveBtn.disabled = courses.length === 0;
+      saveBtn.textContent =
+        courses.length > 0
+          ? `Guardar ${courses.length} ramo${courses.length === 1 ? '' : 's'}`
+          : 'Guardar ramos';
+    }
+
+    if (!previewEl) return;
+    if (courses.length === 0) {
+      previewEl.innerHTML = '';
+      return;
+    }
+
+    const totalEvals = courses.reduce(
+      (acc, course) => acc + course.units.reduce((n, unit) => n + unit.evals.length, 0),
+      0
+    );
+    const totalGrades = courses.reduce(
+      (acc, course) =>
+        acc +
+        course.units.reduce(
+          (n, unit) => n + unit.evals.filter((ev) => ev.grade !== null).length,
+          0
+        ),
+      0
+    );
+    const rows = courses
+      .map((course) => {
+        const evalCount = course.units.reduce((acc, unit) => acc + unit.evals.length, 0);
+        const gradeCount = course.units.reduce(
+          (acc, unit) => acc + unit.evals.filter((ev) => ev.grade !== null).length,
+          0
+        );
+        return `<li>
+          <strong>${escapeHtml(course.name)}</strong>
+          <span>${course.units.length} unidad${course.units.length === 1 ? '' : 'es'} · ${evalCount} ${evalCount === 1 ? 'evaluación' : 'evaluaciones'} · ${gradeCount} nota${gradeCount === 1 ? '' : 's'}</span>
+        </li>`;
+      })
+      .join('');
+
+    previewEl.innerHTML = `
+      <div class="semester-import-summary">
+        <strong>${courses.length} ramo${courses.length === 1 ? '' : 's'} detectado${courses.length === 1 ? '' : 's'}</strong>
+        <span>${totalEvals} ${totalEvals === 1 ? 'evaluación' : 'evaluaciones'} · ${totalGrades} nota${totalGrades === 1 ? '' : 's'}</span>
+      </div>
+      <ul class="semester-import-list">${rows}</ul>
+    `;
   }
 
   /**
@@ -6661,6 +6784,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const t = e.target;
       if (t.id === 'import-textarea') {
         if (t.value.trim()) updateImportPreview(t.value);
+        return;
+      }
+
+      if (t.id === 'semester-import-textarea') {
+        updateSemesterImportPreview(t.value);
         return;
       }
 
@@ -7810,6 +7938,10 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
         case 'open-semester-form':
           semesterFormMode = 'new';
           semesterFormDraft = suggestNewSemester();
+          semesterMoveMode = false;
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
           renderAll();
           break;
 
@@ -7823,6 +7955,10 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
             startDate: semester.startDate,
             endDate: semester.endDate
           };
+          semesterMoveMode = false;
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
           renderAll();
           break;
         }
@@ -7952,6 +8088,9 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterMoveMode = true;
           semesterFormMode = null;
           semesterFormDraft = null;
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
           renderAll();
           break;
 
@@ -7959,6 +8098,58 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterMoveMode = false;
           renderAll();
           break;
+
+        case 'open-semester-import': {
+          const id = btn.dataset.semesterId;
+          const target = state.semesterArchives.find((semester) => semester.id === id);
+          if (!target) break;
+          semesterImportTargetId = id;
+          semesterImportCourses = [];
+          semesterImportText = '';
+          semesterFormMode = null;
+          semesterFormDraft = null;
+          semesterMoveMode = false;
+          renderAll();
+          break;
+        }
+
+        case 'cancel-semester-import':
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
+          renderAll();
+          break;
+
+        case 'save-semester-import': {
+          const target = state.semesterArchives.find(
+            (semester) => semester.id === semesterImportTargetId
+          );
+          if (!target || semesterImportCourses.length === 0) {
+            showCloudBanner('Pega al menos un ramo antes de guardar.', 'warn');
+            break;
+          }
+          const { added, skipped } = addCoursesToSemesterArchive(
+            target.id,
+            semesterImportCourses
+          );
+          if (added === 0 && skipped > 0) {
+            showCloudBanner(
+              `Esos ${skipped} ramo${skipped === 1 ? '' : 's'} ya estaban en ${target.name}.`,
+              'warn'
+            );
+            break;
+          }
+          const summary =
+            `${added} ramo${added === 1 ? '' : 's'} guardado${added === 1 ? '' : 's'} en ${target.name}.` +
+            (skipped > 0 ? ` ${skipped} ya existía${skipped === 1 ? '' : 'n'}.` : '');
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
+          saveState();
+          renderAll();
+          showCloudBanner(summary, 'ok', 6000);
+          break;
+        }
 
         case 'select-all-move-courses': {
           const boxes = Array.from(document.querySelectorAll('.semester-move-course'));
