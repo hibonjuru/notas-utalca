@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '42';
+const APP_VERSION = '43';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -4193,6 +4193,30 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       .join(' · ');
   }
 
+  function schedulePeriodInfo(parsed, focusCourse) {
+    const focusDates =
+      focusCourse &&
+      focusCourse.attendance &&
+      focusCourse.attendance.startDate &&
+      focusCourse.attendance.endDate
+        ? { start: focusCourse.attendance.startDate, end: focusCourse.attendance.endDate }
+        : null;
+    const keys = new Set(parsed.map((pc) => pc.key));
+    const tally = new Map();
+    state.courses.forEach((course) => {
+      if (!keys.has(normalizeMatchKey(course.name))) return;
+      const att = course.attendance;
+      if (!att || !att.startDate || !att.endDate) return;
+      const key = `${att.startDate}|${att.endDate}`;
+      tally.set(key, (tally.get(key) || 0) + 1);
+    });
+    if (focusDates) return { ...focusDates, variants: tally.size || 1 };
+    if (tally.size === 0) return { start: '', end: '', variants: 0 };
+    const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
+    const [start, end] = sorted[0][0].split('|');
+    return { start, end, variants: tally.size };
+  }
+
   function renderScheduleImportPreview() {
     const previewEl = document.getElementById('schedule-import-preview');
     if (!previewEl || !pendingScheduleImport) return;
@@ -4203,6 +4227,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const focusKey = focusCourse ? normalizeMatchKey(focusCourse.name) : '';
     const focusIdx = focusKey ? parsed.findIndex((pc) => pc.key === focusKey) : -1;
     const showAll = !focusCourse || focusIdx === -1 || Boolean(pendingScheduleImport.showAll);
+    const periodInfo = schedulePeriodInfo(parsed, focusCourse);
+    if (!Object.prototype.hasOwnProperty.call(pendingScheduleImport, 'globalStart')) {
+      pendingScheduleImport.globalStart = periodInfo.start;
+    }
+    if (!Object.prototype.hasOwnProperty.call(pendingScheduleImport, 'globalEnd')) {
+      pendingScheduleImport.globalEnd = periodInfo.end;
+    }
+    if (pendingScheduleImport.customDates === undefined) {
+      pendingScheduleImport.customDates = periodInfo.variants > 1;
+    }
+    const globalStart = pendingScheduleImport.globalStart || '';
+    const globalEnd = pendingScheduleImport.globalEnd || '';
+    const customDates = Boolean(pendingScheduleImport.customDates);
+    const rowDates = pendingScheduleImport.rowDates || {};
     const courseOptions = state.courses
       .map((course) => `<option value="${course.id}">${escapeHtml(course.name)}</option>`)
       .join('');
@@ -4212,6 +4250,29 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         (c) => normalizeMatchKey(c.name) === pc.key
       );
       const detail = scheduleDaysSummary(pc.days);
+      const stored = rowDates[i] || {};
+      const currentStart =
+        matchedCourse && matchedCourse.attendance
+          ? matchedCourse.attendance.startDate || ''
+          : '';
+      const currentEnd =
+        matchedCourse && matchedCourse.attendance
+          ? matchedCourse.attendance.endDate || ''
+          : '';
+      const ownStart = Object.prototype.hasOwnProperty.call(stored, 'start')
+        ? stored.start
+        : customDates
+          ? currentStart
+          : '';
+      const ownEnd = Object.prototype.hasOwnProperty.call(stored, 'end')
+        ? stored.end
+        : customDates
+          ? currentEnd
+          : '';
+      const existing =
+        currentStart && currentEnd
+          ? `${fmtShortDate(currentStart)} – ${fmtShortDate(currentEnd)}`
+          : '';
       return `
         <div class="schedule-preview-row ${options.current ? 'is-current' : ''}">
           <label class="schedule-preview-main">
@@ -4228,6 +4289,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                   <option value="">Asignar a un ramo…</option>
                   ${courseOptions}
                 </select>`
+          }
+          ${
+            customDates && showAll
+              ? `<details class="schedule-row-dates">
+                  <summary>Fechas propias${existing ? ` · actual: ${existing}` : ''}</summary>
+                  <div class="schedule-row-dates-fields">
+                    <label><span>Inicio</span><input type="date" value="${escapeHtml(ownStart || '')}" data-action="sched-row-start" data-idx="${i}" /></label>
+                    <label><span>Fin</span><input type="date" value="${escapeHtml(ownEnd || '')}" data-action="sched-row-end" data-idx="${i}" /></label>
+                  </div>
+                  <span class="schedule-row-dates-hint">Vacío = usa el período general.</span>
+                </details>`
+              : ''
           }
         </div>`;
     };
@@ -4273,6 +4346,38 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }</span>
         </div>
         <p class="schedule-preview-hint ${hintClass}">${hint}</p>
+        <div class="schedule-period">
+          <div class="schedule-period-title">${showAll ? '¿Todos los ramos usan el mismo período?' : 'Período del ramo'}</div>
+          <p class="schedule-period-hint">
+            ${
+              showAll
+                ? customDates
+                  ? 'El rango general completa los ramos sin fechas propias. Revisa cada ramo abajo.'
+                  : 'Se aplicará a todos los ramos marcados. Si alguno cambia, actívalo abajo.'
+                : 'Se aplicará al ramo marcado.'
+            }
+            ${showAll && periodInfo.variants > 1 ? ' Detectamos fechas distintas.' : ''}
+            Si borras ambas fechas, se conservan las actuales.
+          </p>
+          <div class="schedule-period-fields">
+            <label class="schedule-period-field">
+              <span>Inicio</span>
+              <input type="date" value="${escapeHtml(globalStart)}" data-action="sched-period-start" />
+            </label>
+            <label class="schedule-period-field">
+              <span>Fin</span>
+              <input type="date" value="${escapeHtml(globalEnd)}" data-action="sched-period-end" />
+            </label>
+          </div>
+          ${
+            showAll && parsed.length > 1
+              ? `<label class="schedule-period-toggle">
+                  <input type="checkbox" data-action="toggle-schedule-custom-dates" ${customDates ? 'checked' : ''} />
+                  <span>Algún ramo tiene un rango distinto</span>
+                </label>`
+              : ''
+          }
+        </div>
         ${rows}
         <div class="schedule-preview-actions">
           <button type="button" class="btn btn-sm btn-red" data-action="apply-schedule-import">Aplicar</button>
@@ -4429,12 +4534,24 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       <div class="att-progress" style="--pct:${Math.min(100, attSt.currentPct)}%"><span></span></div>
 
-      <div class="attendance-controls">
+      <div class="attendance-controls" aria-label="Registrar asistencia">
         <button type="button" class="att-btn att-btn-present" data-action="att-present" data-course-id="${course.id}">
-          <strong>+1</strong><span>Asistí hoy</span>
+          <span class="att-btn-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </span>
+          <span class="att-btn-copy">
+            <span class="att-btn-title">Asistí hoy</span>
+            <span class="att-btn-meta">+1 sesión</span>
+          </span>
         </button>
         <button type="button" class="att-btn att-btn-absent" data-action="att-absent" data-course-id="${course.id}">
-          <strong>+1</strong><span>Falté hoy</span>
+          <span class="att-btn-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </span>
+          <span class="att-btn-copy">
+            <span class="att-btn-title">Falté hoy</span>
+            <span class="att-btn-meta">+1 sesión</span>
+          </span>
         </button>
       </div>
 
@@ -4462,6 +4579,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           />
         </label>
       </div>
+      <p class="att-controls-hint">Toca una tarjeta para sumar la sesión de hoy. Puedes corregir los totales abajo.</p>
 
       <div class="att-advice ${attSt.isAtRisk ? 'is-risk' : ''}">
         ${adviceHtml}
@@ -5652,6 +5770,29 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           checkbox.checked = Boolean(target.value);
         }
       } else if (
+        target.dataset.action === 'sched-period-start' ||
+        target.dataset.action === 'sched-period-end' ||
+        target.dataset.action === 'sched-row-start' ||
+        target.dataset.action === 'sched-row-end'
+      ) {
+        if (!pendingScheduleImport) return;
+        if (target.dataset.action === 'sched-period-start') {
+          pendingScheduleImport.globalStart = target.value;
+        } else if (target.dataset.action === 'sched-period-end') {
+          pendingScheduleImport.globalEnd = target.value;
+        } else {
+          const idx = parseInt(target.dataset.idx, 10);
+          pendingScheduleImport.rowDates = pendingScheduleImport.rowDates || {};
+          const row = pendingScheduleImport.rowDates[idx] || {};
+          if (target.dataset.action === 'sched-row-start') row.start = target.value;
+          else row.end = target.value;
+          pendingScheduleImport.rowDates[idx] = row;
+        }
+      } else if (target.dataset.action === 'toggle-schedule-custom-dates') {
+        if (!pendingScheduleImport) return;
+        pendingScheduleImport.customDates = target.checked;
+        renderScheduleImportPreview();
+      } else if (
         target.dataset.action === 'att-edit-start' ||
         target.dataset.action === 'att-edit-end' ||
         target.dataset.action === 'att-edit-range-start' ||
@@ -6153,18 +6294,59 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
         case 'apply-schedule-import': {
           if (!pendingScheduleImport) break;
-          const { courseId, parsed } = pendingScheduleImport;
-          const appliedTargets = new Set();
+          const pending = pendingScheduleImport;
+          const { courseId, parsed } = pending;
+          const focusCourse = courseId
+            ? state.courses.find((c) => c.id === courseId)
+            : null;
+          const selectedRows = [];
           parsed.forEach((pc, i) => {
             const checkbox = document.getElementById(`sched-import-${i}`);
             if (!checkbox || !checkbox.checked) return;
             const select = document.querySelector(
               `select[data-action="map-schedule-import"][data-idx="${i}"]`
             );
-            const target = select && select.value
-              ? state.courses.find((c) => c.id === select.value)
-              : state.courses.find((c) => normalizeMatchKey(c.name) === pc.key);
-            if (!target) return;
+            let target = null;
+            if (select && select.value) {
+              target = state.courses.find((c) => c.id === select.value);
+            } else if (focusCourse && normalizeMatchKey(focusCourse.name) === pc.key) {
+              target = focusCourse;
+            } else {
+              target = state.courses.find((c) => normalizeMatchKey(c.name) === pc.key);
+            }
+            if (target) selectedRows.push({ pc, i, target });
+          });
+          if (selectedRows.length === 0) {
+            showCloudBanner('Marca al menos un ramo para aplicar el horario.', 'warn');
+            break;
+          }
+
+          const periodStart = pending.globalStart || '';
+          const periodEnd = pending.globalEnd || '';
+          let dateError = '';
+          const plans = selectedRows.map(({ pc, i, target }) => {
+            const ownStartEl = pending.customDates
+              ? document.querySelector(`input[data-action="sched-row-start"][data-idx="${i}"]`)
+              : null;
+            const ownEndEl = pending.customDates
+              ? document.querySelector(`input[data-action="sched-row-end"][data-idx="${i}"]`)
+              : null;
+            const start = (ownStartEl && ownStartEl.value) || periodStart;
+            const end = (ownEndEl && ownEndEl.value) || periodEnd;
+            if ((start && !end) || (!start && end)) {
+              dateError = 'Completa la fecha de inicio y fin del período.';
+            } else if (start && end && start > end) {
+              dateError = 'La fecha de inicio del período no puede ser posterior al fin.';
+            }
+            return { pc, target, start, end };
+          });
+          if (dateError) {
+            showCloudBanner(dateError, 'warn');
+            break;
+          }
+
+          const appliedTargets = new Set();
+          plans.forEach(({ pc, target, start, end }) => {
             target.attendance = target.attendance || {
               enabled: true,
               minPct: 80,
@@ -6185,6 +6367,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 }));
               }
             });
+            if (start && end) {
+              target.attendance.startDate = start;
+              target.attendance.endDate = end;
+            }
             if (pc.room && !target.room) target.room = pc.room;
             appliedTargets.add(target.id);
           });
@@ -6203,14 +6389,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }
           saveState();
           const applied = appliedTargets.size;
-          if (applied > 0) {
-            showCloudBanner(`Horario aplicado a ${applied} ramo${applied === 1 ? '' : 's'}.`, 'ok');
-            if (courseId) refreshAttendanceUi(courseId);
-            else renderAll();
-          } else {
-            showCloudBanner('No se aplicó ningún horario.', 'warn');
-            renderAll();
-          }
+          showCloudBanner(
+            `Horario aplicado a ${applied} ramo${applied === 1 ? '' : 's'}.`,
+            'ok'
+          );
+          if (courseId) refreshAttendanceUi(courseId);
+          else renderAll();
           break;
         }
 
@@ -6221,6 +6405,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             previewEl.hidden = true;
             previewEl.style.display = 'none';
             previewEl.innerHTML = '';
+          }
+          const statusEl = document.getElementById('schedule-import-status');
+          if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.hidden = true;
+            statusEl.style.display = 'none';
           }
           break;
         }
