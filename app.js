@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -457,7 +457,7 @@ function syncAttendanceCounters(att) {
   att.held = Math.max(att.attended, base.held + records.length);
 }
 
-function addAttendanceRecord(att, status, date, recordId) {
+function addAttendanceRecord(att, status, date, recordId, time = '', end = '') {
   if (!att) return null;
   const current = normalizeAttendanceRecords(att);
   if (!att.recordBase) {
@@ -467,6 +467,8 @@ function addAttendanceRecord(att, status, date, recordId) {
     id: recordId || `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? String(date) : todayIso(),
     status: status === 'absent' ? 'absent' : 'present',
+    time: time ? String(time) : '',
+    end: end ? String(end) : '',
     createdAt: new Date().toISOString()
   };
   att.records = [...current, record];
@@ -511,20 +513,92 @@ function latestScheduledClassDate(att, today = todayIso()) {
   return null;
 }
 
+function isoFromDate(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
 /**
- * Devuelve la fecha de la última clase programada si no hay ningún registro
- * (asistencia o falta) para ese día. Null si está al día o no hay clases aún.
+ * Lista todas las sesiones programadas (fecha + bloque) desde el inicio del
+ * período hasta hoy o hasta el fin del período, lo que ocurra primero.
+ */
+function listScheduledSessions(att, until = todayIso()) {
+  const schedule = normalizeSchedule(att && att.schedule);
+  const start = parseIsoDate(att && att.startDate);
+  const end = parseIsoDate(att && att.endDate);
+  const untilDate = parseIsoDate(until);
+  if (!start || !end || !untilDate) return [];
+  const startD = new Date(start.y, start.mo - 1, start.d);
+  const endD = new Date(end.y, end.mo - 1, end.d);
+  const untilD = new Date(untilDate.y, untilDate.mo - 1, untilDate.d);
+  const limit = endD < untilD ? endD : untilD;
+  if (limit < startD) return [];
+  const rangesByDow = {};
+  SCHEDULE_DAYS.forEach((day) => {
+    const ranges = schedule[day.key] || [];
+    if (ranges.length > 0) rangesByDow[day.dow] = ranges;
+  });
+  const sessions = [];
+  const cursor = new Date(startD);
+  let guard = 0;
+  while (cursor <= limit && guard < 1200) {
+    const ranges = rangesByDow[cursor.getDay()] || [];
+    ranges.forEach((range) => {
+      sessions.push({
+        date: isoFromDate(cursor),
+        start: minutesToTime(range.start),
+        end: minutesToTime(range.end),
+        dow: cursor.getDay()
+      });
+    });
+    cursor.setDate(cursor.getDate() + 1);
+    guard += 1;
+  }
+  return sessions;
+}
+
+/**
+ * Cruza las sesiones programadas con los registros. Si un registro no tiene
+ * hora (versiones anteriores), se asigna en orden a los bloques de ese día.
+ */
+function attendanceSessionsWithRecords(att, until = todayIso()) {
+  const sessions = listScheduledSessions(att, until);
+  if (sessions.length === 0) return [];
+  const records = normalizeAttendanceRecords(att);
+  const byDate = new Map();
+  records.forEach((record) => {
+    if (!byDate.has(record.date)) byDate.set(record.date, []);
+    byDate.get(record.date).push(record);
+  });
+  const used = new Set();
+  sessions.forEach((session) => {
+    const list = byDate.get(session.date) || [];
+    let record = list.find(
+      (candidate) => !used.has(candidate) && candidate.time && candidate.time === session.start
+    );
+    if (!record) record = list.find((candidate) => !used.has(candidate));
+    if (record) {
+      used.add(record);
+      session.record = record;
+    }
+  });
+  return sessions;
+}
+
+/**
+ * Devuelve la primera sesión programada (desde el inicio) que no tiene
+ * asistencia ni falta registrada. Null si está al día o no hay clases aún.
  */
 function attendancePendingRecord(att, today = todayIso()) {
   if (!att || !att.enabled) return null;
-  const last = latestScheduledClassDate(att, today);
-  if (!last) return null;
-  const records = normalizeAttendanceRecords(att);
-  if (records.length === 0) return { date: last, reason: 'empty' };
-  if (!records.some((record) => record.date === last)) {
-    return { date: last, reason: 'latest' };
-  }
-  return null;
+  const sessions = attendanceSessionsWithRecords(att, today);
+  const missing = sessions.find((session) => !session.record);
+  if (!missing) return null;
+  return {
+    date: missing.date,
+    start: missing.start,
+    end: missing.end,
+    reason: normalizeAttendanceRecords(att).length > 0 ? 'pending' : 'empty'
+  };
 }
 
 function computeAttendanceStats(att) {
@@ -2848,8 +2922,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
               </span>
               <span class="home-alert-copy">
-                <span class="home-alert-title">${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'} sin registrar la última clase</span>
-                <span class="home-alert-sub">Marca asistencia o falta para mantener el cálculo al día.</span>
+                <span class="home-alert-title">${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'} con clases por registrar</span>
+                <span class="home-alert-sub">Revisa desde la primera clase para quedar al día.</span>
               </span>
               <span class="home-alert-arrow" aria-hidden="true">›</span>
             </button>`
@@ -4074,6 +4148,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return `${d.d} ${months[d.mo - 1]} ${d.y}`;
   }
 
+  function fmtSessionDate(iso) {
+    const d = parseIsoDate(iso);
+    if (!d) return iso;
+    const weekdays = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    return `${weekdays[new Date(d.y, d.mo - 1, d.d).getDay()]} ${fmtShortDate(iso)}`;
+  }
+
   function rangeToDisplay(raw) {
     const item = raw && typeof raw === 'object' ? raw : {};
     const start = typeof item.start === 'number' ? item.start : parseTimeToMinutes(item.start);
@@ -4091,28 +4172,40 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return start !== null && end !== null && end > start;
   }
 
-  // Timeline B1b: segmentos finos con pausas tipográficas entre bloques.
+  // Timeline B1b: segmentos finos en una línea, pausa de dos barras y "10 min".
   function renderDayTimelineB1b(dayKey, ranges) {
-    const merged = mergeRangesForDisplay(ranges, 20);
-    if (!merged || merged.length === 0) return '';
+    const groups = mergeRangesForDisplay(ranges, 20);
+    if (!groups || groups.length === 0) return '';
     const dayInfo = SCHEDULE_DAYS.find((d) => d.key === dayKey);
-    const parts = [];
-    merged.forEach((seg, segIdx) => {
-      let cursor = seg.start;
-      const chunk = (startMin, endMin) => {
-        const label = `Clase de ${minutesToTime(startMin)} a ${minutesToTime(endMin)}`;
-        const width = Math.max(18, Math.min(90, Math.round((endMin - startMin) * 0.7)));
-        return `<span class="tl-chunk" title="${label}" aria-label="${label}"><span class="tl-seg" style="width:${width}px"></span><span class="tl-time">${minutesToTime(startMin)}–${minutesToTime(endMin)}</span></span>`;
-      };
-      seg.recreos.forEach((rec) => {
-        parts.push(chunk(cursor, rec.start));
-        parts.push(`<span class="tl-pause" title="Recreo de ${rec.end - rec.start} minutos">${rec.end - rec.start} min</span>`);
-        cursor = rec.end;
-      });
-      parts.push(chunk(cursor, seg.end));
-      if (segIdx < merged.length - 1) parts.push('<span class="tl-sep">·</span>');
-    });
-    return `<div class="day-timeline-row"><span class="tl-day-label">${dayInfo ? dayInfo.label : ''}</span><span class="tl-times">${parts.join('')}</span></div>`;
+    const groupsHtml = groups
+      .map((group) => {
+        let cursor = group.start;
+        const track = [];
+        const times = [];
+        const addSegment = (startMin, endMin) => {
+          const label = `Clase de ${minutesToTime(startMin)} a ${minutesToTime(endMin)}`;
+          track.push(
+            `<span class="tl1b-seg" style="flex-grow:${Math.max(1, endMin - startMin)}" title="${label}" aria-label="${label}"></span>`
+          );
+          times.push(
+            `<span class="tl1b-time">${minutesToTime(startMin)}–${minutesToTime(endMin)}</span>`
+          );
+        };
+        group.recreos.forEach((rec) => {
+          addSegment(cursor, rec.start);
+          const mins = rec.end - rec.start;
+          const label = `Recreo de ${mins} minutos`;
+          track.push(
+            `<span class="tl1b-pause" title="${label}" aria-label="${label}"><i></i><i></i></span>`
+          );
+          times.push(`<span class="tl1b-break">${mins} min</span>`);
+          cursor = rec.end;
+        });
+        addSegment(cursor, group.end);
+        return `<div class="tl1b"><div class="tl1b-track">${track.join('')}</div><div class="tl1b-times">${times.join('')}</div></div>`;
+      })
+      .join('');
+    return `<div class="day-timeline-row"><span class="tl-day-label">${dayInfo ? dayInfo.label : ''}</span><div class="tl-day-groups">${groupsHtml}</div></div>`;
   }
 
   function renderScheduleBlockInner(course, attSt) {
@@ -4714,7 +4807,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
 
     const maxClasses = attSt.totalEstimated || 0;
-    const pendingRecord = attendancePendingRecord(course.attendance);
+    const scheduledSessions = attendanceSessionsWithRecords(course.attendance);
+    const recordedSessions = scheduledSessions.filter((session) => session.record).length;
+    const nextSession = scheduledSessions.find((session) => !session.record) || null;
     const sortedRecords = [...(attSt.records || [])].sort(
       (a, b) =>
         String(b.date || '').localeCompare(String(a.date || '')) ||
@@ -4723,9 +4818,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const recordRows = sortedRecords
       .map((record) => {
         const dateLabel = fmtShortDate(record.date) || record.date;
+        const timeLabel = record.time
+          ? ` · ${record.time}${record.end ? `–${record.end}` : ''}`
+          : '';
         return `
           <div class="att-log-row">
-            <span class="att-log-date">${record.date === todayIso() ? 'Hoy · ' : ''}${escapeHtml(dateLabel)}</span>
+            <span class="att-log-date">${record.date === todayIso() ? 'Hoy · ' : ''}${escapeHtml(dateLabel)}${escapeHtml(timeLabel)}</span>
             <span class="badge ${record.status === 'present' ? 'badge-ok' : 'badge-danger'}">${record.status === 'present' ? 'Asistió' : 'Faltó'}</span>
             <button
               type="button"
@@ -4817,8 +4915,26 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       <p class="att-controls-hint">Elige la fecha y toca una tarjeta para sumar la sesión. Puedes corregir o borrar registros abajo.</p>
 
       ${
-        pendingRecord
-          ? `<p class="att-pending-note">Falta registrar la clase del ${escapeHtml(fmtShortDate(pendingRecord.date))}. Marca Asistí o Falté.</p>`
+        scheduledSessions.length > 0
+          ? `<div class="att-catchup ${nextSession ? '' : 'is-done'}">
+              <div class="att-catchup-head">
+                <span>Ponte al día</span>
+                <span>${recordedSessions} de ${scheduledSessions.length} clases</span>
+              </div>
+              ${
+                nextSession
+                  ? `<p class="att-catchup-sub">Primera clase sin registro:</p>
+                    <div class="att-catchup-class">
+                      <strong>${escapeHtml(fmtSessionDate(nextSession.date))}</strong>
+                      <span>${escapeHtml(nextSession.start)}–${escapeHtml(nextSession.end)}</span>
+                    </div>
+                    <div class="att-catchup-actions">
+                      <button type="button" class="btn btn-sm att-catchup-present" data-action="att-catchup-mark" data-status="present" data-course-id="${course.id}" data-date="${escapeHtml(nextSession.date)}" data-start="${escapeHtml(nextSession.start)}" data-end="${escapeHtml(nextSession.end)}">Asistí</button>
+                      <button type="button" class="btn btn-sm att-catchup-absent" data-action="att-catchup-mark" data-status="absent" data-course-id="${course.id}" data-date="${escapeHtml(nextSession.date)}" data-start="${escapeHtml(nextSession.start)}" data-end="${escapeHtml(nextSession.end)}">Falté</button>
+                    </div>`
+                  : '<p class="att-catchup-done">Estás al día con las clases hasta hoy.</p>'
+              }
+            </div>`
           : ''
       }
 
@@ -6500,6 +6616,28 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           refreshAttendanceUi(course.id);
           break;
 
+        case 'att-catchup-mark': {
+          if (!course) return;
+          course.attendance = course.attendance || {
+            enabled: true,
+            minPct: 80,
+            attended: 0,
+            held: 0,
+            totalEstimated: null
+          };
+          addAttendanceRecord(
+            course.attendance,
+            btn.dataset.status === 'absent' ? 'absent' : 'present',
+            btn.dataset.date,
+            uid(),
+            btn.dataset.start || '',
+            btn.dataset.end || ''
+          );
+          saveState();
+          refreshAttendanceUi(course.id);
+          break;
+        }
+
         case 'toggle-manual-schedule':
           manualScheduleOpen = !manualScheduleOpen;
           renderAll();
@@ -7119,6 +7257,8 @@ if (typeof module !== 'undefined' && module.exports) {
     addAttendanceRecord,
     removeAttendanceRecord,
     latestScheduledClassDate,
+    listScheduledSessions,
+    attendanceSessionsWithRecords,
     attendancePendingRecord,
     todayIso,
     dmyToIso,

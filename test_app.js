@@ -15,6 +15,8 @@ const {
   addAttendanceRecord,
   removeAttendanceRecord,
   latestScheduledClassDate,
+  listScheduledSessions,
+  attendanceSessionsWithRecords,
   attendancePendingRecord,
   todayIso,
   dmyToIso,
@@ -194,7 +196,7 @@ assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(todayIso()), 'todayIso usa formato ISO');
 assert.strictEqual(dmyToIso('12/03/2026'), '2026-03-12');
 assert.strictEqual(dmyToIso('3-7-2026'), '2026-07-03');
 
-// 5c. Alerta de asistencia sin registrar para la última clase programada.
+// 5c. Ponte al día: sesiones desde el inicio y primera clase sin registro.
 const attAlert = {
   enabled: true,
   minPct: 80,
@@ -205,17 +207,27 @@ const attAlert = {
 };
 assert.strictEqual(latestScheduledClassDate(attAlert, '2026-03-16'), '2026-03-16');
 assert.strictEqual(latestScheduledClassDate(attAlert, '2026-03-01'), null);
+const scheduledSessions = listScheduledSessions(attAlert, '2026-03-16');
+assert.strictEqual(scheduledSessions.length, 2);
+assert.deepStrictEqual(scheduledSessions.map((s) => s.date), ['2026-03-09', '2026-03-16']);
 const alertPending = attendancePendingRecord(attAlert, '2026-03-16');
-assert.strictEqual(alertPending.date, '2026-03-16');
+assert.strictEqual(alertPending.date, '2026-03-09');
 assert.strictEqual(alertPending.reason, 'empty');
-addAttendanceRecord(attAlert, 'present', '2026-03-16', 'alert1');
+addAttendanceRecord(attAlert, 'present', '2026-03-09', 'alert1', '08:30', '09:30');
+const alertPending2 = attendancePendingRecord(attAlert, '2026-03-16');
+assert.strictEqual(alertPending2.date, '2026-03-16');
+assert.strictEqual(alertPending2.reason, 'pending');
+const matchedSessions = attendanceSessionsWithRecords(attAlert, '2026-03-16');
+assert.ok(matchedSessions[0].record);
+assert.strictEqual(matchedSessions[1].record, undefined);
+addAttendanceRecord(attAlert, 'absent', '2026-03-16', 'alert2', '08:30', '09:30');
 assert.strictEqual(attendancePendingRecord(attAlert, '2026-03-16'), null);
 const attAlertOldRecord = {
   ...attAlert,
   records: [{ id: 'old', date: '2026-03-09', status: 'present' }],
   recordBase: { attended: 0, held: 0 }
 };
-assert.strictEqual(attendancePendingRecord(attAlertOldRecord, '2026-03-16').reason, 'latest');
+assert.strictEqual(attendancePendingRecord(attAlertOldRecord, '2026-03-16').date, '2026-03-16');
 
 // 6. Test findBestMatchingCourse y extractAttendanceData
 const defaultCourses = getDefaultCourses();
