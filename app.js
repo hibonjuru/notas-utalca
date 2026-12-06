@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '55';
+const APP_VERSION = '56';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -8073,11 +8073,14 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
             showCloudBanner('Ese semestre ya existe.', 'warn');
             break;
           }
-          createSemesterArchive(name, startDate, endDate);
+          const archive = createSemesterArchive(name, startDate, endDate);
+          semesterImportTargetId = archive.id;
+          semesterImportCourses = [];
+          semesterImportText = '';
           saveState();
           renderAll();
           showCloudBanner(
-            `Semestre ${name} creado en el historial. Usa "Mover ramos" si los del semestre actual pertenecen a él.`,
+            `Semestre ${name} creado. Pega sus ramos aquí abajo para cargarlos.`,
             'ok',
             6000
           );
