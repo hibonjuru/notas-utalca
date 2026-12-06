@@ -201,6 +201,30 @@ assert.strictEqual(historyGroups[1].startDate, '2024-08-01');
 assert.strictEqual(historyGroups[1].courses[0].code, 'HIS202');
 assert.strictEqual(historyGroups[1].courses[0].officialFinalGrade, 4.2);
 
+// 3d. Test parser de malla curricular (niveles, créditos, prerrequisitos)
+const rawMalla = `1\tRAMO UNO\tFD\t\tAnual\t6\t8.0
+2\tRAMO DOS\tFD\t
+- RAMO UNO (PRERREQUISITO)
+
+\tSemestral (O)\t6\t4.0
+7\tELECTIVO I\tFD\t
+- (Por cantidad de creditos ECTS (150))
+
+\tSemestral (O)\t5\t3.0
+98\tDEPORTES I\tFC\t\tSemestral\t2\t1.0`;
+const malla = UtalcaParser.parseCurriculum(rawMalla);
+assert.strictEqual(malla.courseCount, 4);
+assert.strictEqual(malla.totalCredits, 16);
+assert.deepStrictEqual(malla.levels.map((level) => level.level), [1, 2, 7, 98]);
+const mallaDos = malla.levels.find((level) => level.level === 2).courses[0];
+assert.deepStrictEqual(mallaDos.prerequisites, ['RAMO UNO']);
+assert.strictEqual(mallaDos.credits, 4);
+const mallaElectivo = malla.levels.find((level) => level.level === 7).courses[0];
+assert.strictEqual(mallaElectivo.creditsRequired, 150);
+const mallaDeporte = malla.levels.find((level) => level.level === 98).courses[0];
+assert.strictEqual(mallaDeporte.isSport, true);
+assert.strictEqual(mallaDeporte.credits, 1);
+
 // 4. Test Regla de Unidad EXIGIBLE y Acumulativa Opcional Global (70% / 30%)
 // Si en Unidad 1 tiene promedio 6.0 y Unidad 2 está sin notas, Unidad 2 sigue exigiendo 3.95 por sí sola
 parsed2.units[0].evals.forEach((e) => (e.grade = 6.0));

@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '58';
+const APP_VERSION = '59';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1089,6 +1089,7 @@ const UtalcaParser = {
       section: record.section || '',
       teacher: '',
       period: record.period,
+      credits: Number(record.credits) || 0,
       passMark: 3.95,
       units: [
         {
@@ -1135,6 +1136,7 @@ const UtalcaParser = {
       }
       let section = '';
       let grade = null;
+      let credits = 0;
       for (let j = i + 1; j < Math.min(i + 6, lines.length); j += 1) {
         const nextRaw = lines[j].trim();
         if (/(\d{4})-([12])\s+/.test(nextRaw)) break;
@@ -1149,6 +1151,7 @@ const UtalcaParser = {
         if (meta) {
           section = meta[1].toUpperCase();
           grade = meta[3] === '-' ? null : parseFloat(meta[3].replace(',', '.'));
+          credits = parseInt(meta[4], 10) || 0;
           break;
         }
       }
@@ -1164,7 +1167,7 @@ const UtalcaParser = {
       const key = `${period}|${code || name}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      records.push({ period, name, code, section, grade });
+      records.push({ period, name, code, section, grade, credits });
     }
     return records;
   },
@@ -1209,6 +1212,7 @@ const UtalcaParser = {
         used.add(record);
         course.code = course.code || record.code;
         course.section = course.section || record.section;
+        if (record.credits) course.credits = record.credits;
         if (record.grade !== null && record.grade !== undefined) {
           course.officialFinalGrade = record.grade;
           course.officialUpdatedAt = '';
@@ -1236,6 +1240,141 @@ const UtalcaParser = {
         };
       })
       .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+  },
+
+  mallaKey(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  },
+
+  parseCurriculum(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/);
+    const courses = [];
+    let current = null;
+    const warnings = [];
+
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/\u00a0/g, ' ').trimEnd();
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (/^totales\b/i.test(trimmed)) {
+        current = null;
+        continue;
+      }
+      if (trimmed.startsWith('-')) {
+        if (!current) continue;
+        const text = trimmed
+          .replace(/^[-–—]\s*/, '')
+          .replace(/\(prerrequisito\)/i, '')
+          .trim();
+        if (!text) continue;
+        const creditMatch =
+          text.match(/por cantidad de cr[eé]ditos?\s+ects?\s*\((\d+)\)/i) ||
+          text.match(/ects?\s*\((\d+)\)/i);
+        if (creditMatch) {
+          current.creditsRequired = parseInt(creditMatch[1], 10) || null;
+        } else {
+          current.prerequisites.push(text);
+        }
+        continue;
+      }
+
+      const parts = line
+        .split('\t')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      if (parts.length === 0) continue;
+
+      const first = parts[0];
+      const levelNumber = /^\d{1,3}$/.test(first) ? parseInt(first, 10) : null;
+      if (
+        levelNumber !== null &&
+        levelNumber >= 1 &&
+        levelNumber <= 99 &&
+        parts.length >= 2
+      ) {
+        const name = parts[1].replace(/\s+/g, ' ').trim();
+        current = {
+          id: uid(),
+          level: levelNumber,
+          name,
+          type: parts[2] || '',
+          duration: '',
+          hours: 0,
+          credits: 0,
+          prerequisites: [],
+          creditsRequired: null,
+          isSport: levelNumber === 98 || /deporte/i.test(name),
+          isElective: /electivo/i.test(name) || parts[2] === 'EL'
+        };
+        if (parts.length >= 5) {
+          current.duration = parts[3] || '';
+          current.hours = parseFloat(String(parts[4]).replace(',', '.')) || 0;
+          current.credits = parseFloat(String(parts[5]).replace(',', '.')) || 0;
+        }
+        if (!current.credits) {
+          const last = parts[parts.length - 1];
+          if (/^\d+(?:[.,]\d+)?$/.test(last)) {
+            current.credits = parseFloat(last.replace(',', '.')) || 0;
+          }
+        }
+        courses.push(current);
+        continue;
+      }
+
+      if (current && /^(anual|semestral)/i.test(first)) {
+        current.duration = first;
+        current.hours = parseFloat(String(parts[1] || '').replace(',', '.')) || 0;
+        current.credits = parseFloat(String(parts[2] || '').replace(',', '.')) || 0;
+      }
+    }
+
+    const unique = [];
+    const seen = new Set();
+    courses.forEach((course) => {
+      const key = `${course.level}|${this.mallaKey(course.name)}`;
+      if (seen.has(key)) {
+        warnings.push(`Ramo repetido ignorado: ${course.name}`);
+        return;
+      }
+      seen.add(key);
+      unique.push(course);
+    });
+
+    unique.forEach((course) => {
+      if (!course.credits) warnings.push(`Sin créditos: ${course.name}`);
+    });
+
+    const levelsMap = new Map();
+    unique.forEach((course) => {
+      if (!levelsMap.has(course.level)) {
+        levelsMap.set(course.level, { level: course.level, courses: [] });
+      }
+      levelsMap.get(course.level).courses.push(course);
+    });
+    const levels = Array.from(levelsMap.values()).sort((a, b) => a.level - b.level);
+    const totalCredits = unique.reduce((sum, course) => sum + course.credits, 0);
+    const names = new Set(unique.map((course) => this.mallaKey(course.name)));
+    unique.forEach((course) => {
+      course.prerequisites.forEach((prereq) => {
+        const key = this.mallaKey(prereq);
+        if (!names.has(key)) {
+          warnings.push(`Prerrequisito no encontrado: ${prereq}`);
+        }
+      });
+    });
+
+    return {
+      levels,
+      courses: unique,
+      totalCredits,
+      courseCount: unique.length,
+      warnings: Array.from(new Set(warnings)).slice(0, 12)
+    };
   },
 
   parseMany(rawText) {
@@ -1980,7 +2119,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     courses: [],
     semester: null,
     semesterArchives: [],
-    semesterSplitVersion: 0
+    semesterSplitVersion: 0,
+    curriculum: null
   };
   let currentUser = null;
   let stateVersion = 0;
@@ -2016,6 +2156,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let semesterBatchMode = false;
   let semesterBatchGroups = [];
   let semesterBatchText = '';
+  let expedienteTab = 'semestres';
+  let mallaImportOpen = false;
+  let plannerOpen = false;
+  let mallaDraftName = '';
+  let mallaDraftUniversity = '';
+  let mallaDraftBase = 0;
+  let mallaDraftText = '';
   const attendanceConfigOpen = {};
   const attendanceHistoryOpen = {};
   const openSubnotes = new Set();
@@ -2171,6 +2318,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           semester: state.semester,
           semesterArchives: state.semesterArchives,
           semesterSplitVersion: state.semesterSplitVersion,
+          curriculum: state.curriculum,
           __version: stateVersion,
           dirty: Boolean(remoteDirty),
           savedAt: new Date().toISOString()
@@ -2267,6 +2415,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           semester: state.semester,
           semesterArchives: state.semesterArchives,
           semesterSplitVersion: state.semesterSplitVersion,
+          curriculum: state.curriculum,
           savedAt: new Date().toISOString()
         })
       );
@@ -2345,6 +2494,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       teacher: course.teacher ? String(course.teacher).trim() : '',
       period: course.period ? String(course.period).trim() : '',
       room: course.room ? String(course.room).trim() : '',
+      credits: Math.max(0, Number(course.credits) || 0),
+      level:
+        Number.isFinite(Number(course.level)) && Number(course.level) > 0
+          ? Number(course.level)
+          : null,
+      type: course.type ? String(course.type).trim() : '',
+      mallaId: course.mallaId ? String(course.mallaId) : '',
+      isRetake: Boolean(course.isRetake),
       officialFinalGrade: normalizeOfficialGrade(course.officialFinalGrade),
       officialUpdatedAt: course.officialUpdatedAt ? String(course.officialUpdatedAt) : '',
       passMark: Number(course.passMark) || 3.95,
@@ -2511,6 +2668,69 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     };
   }
 
+  function normalizeCurriculum(raw) {
+    const source = raw && typeof raw === 'object' ? raw : null;
+    if (!source) return null;
+    const levels = (Array.isArray(source.levels) ? source.levels : [])
+      .map((rawLevel, index) => {
+        const level = Number(rawLevel && rawLevel.level) || index + 1;
+        const courses = (Array.isArray(rawLevel && rawLevel.courses) ? rawLevel.courses : [])
+          .map((rawCourse) => {
+            const name = String((rawCourse && rawCourse.name) || '').trim();
+            if (!name) return null;
+            const type = String((rawCourse && rawCourse.type) || '').trim();
+            return {
+              id: rawCourse.id
+                ? String(rawCourse.id)
+                : `malla_${level}_${normalizeMatchKey(name)}`,
+              level,
+              name,
+              type,
+              duration: String((rawCourse && rawCourse.duration) || '').trim(),
+              hours: Math.max(0, Number(rawCourse && rawCourse.hours) || 0),
+              credits: Math.max(0, Number(rawCourse && rawCourse.credits) || 0),
+              prerequisites: (Array.isArray(rawCourse && rawCourse.prerequisites)
+                ? rawCourse.prerequisites
+                : []
+              )
+                .map((item) => String(item || '').trim())
+                .filter(Boolean),
+              creditsRequired:
+                rawCourse && rawCourse.creditsRequired
+                  ? Math.max(0, parseInt(rawCourse.creditsRequired, 10) || 0)
+                  : null,
+              isSport:
+                Boolean(rawCourse && rawCourse.isSport) ||
+                level === 98 ||
+                /deporte/i.test(name),
+              isElective:
+                Boolean(rawCourse && rawCourse.isElective) ||
+                /electivo/i.test(name) ||
+                type.toUpperCase() === 'EL',
+              completed: Boolean(rawCourse && rawCourse.completed)
+            };
+          })
+          .filter(Boolean);
+        return { level, courses };
+      })
+      .filter((level) => level.courses.length > 0);
+    const totalCredits = levels.reduce(
+      (total, level) =>
+        total + level.courses.reduce((sum, course) => sum + course.credits, 0),
+      0
+    );
+    return {
+      name: String(source.name || 'Mi carrera').trim() || 'Mi carrera',
+      university: String(source.university || '').trim(),
+      creditsBase: Math.max(0, Number(source.creditsBase) || 0),
+      totalCredits,
+      courseCount: levels.reduce((total, level) => total + level.courses.length, 0),
+      levels,
+      sourceText: String(source.sourceText || ''),
+      importedAt: source.importedAt ? String(source.importedAt) : ''
+    };
+  }
+
   function normalizeStatePayload(raw) {
     const source = raw && typeof raw === 'object' ? raw : {};
     const courses = normalizeCourses(source.courses);
@@ -2541,13 +2761,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         endDate: active.endDate
       },
       semesterArchives: archives,
-      semesterSplitVersion: Math.max(0, parseInt(source.semesterSplitVersion, 10) || 0)
+      semesterSplitVersion: Math.max(0, parseInt(source.semesterSplitVersion, 10) || 0),
+      curriculum: normalizeCurriculum(source.curriculum)
     };
   }
 
   function semesterHasContent(payload) {
     if (!payload) return false;
     if (Array.isArray(payload.courses) && payload.courses.length > 0) return true;
+    if (
+      payload.curriculum &&
+      Array.isArray(payload.curriculum.levels) &&
+      payload.curriculum.levels.length > 0
+    ) {
+      return true;
+    }
     return (Array.isArray(payload.semesterArchives) ? payload.semesterArchives : []).some(
       (semester) => Array.isArray(semester.courses) && semester.courses.length > 0
     );
@@ -2566,6 +2794,504 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       { ...state.semester, courses: state.courses, active: true },
       ...state.semesterArchives.map((semester) => ({ ...semester, active: false }))
     ];
+  }
+
+  function cleanCourseNameForMatch(value) {
+    return normalizeMatchKey(
+      String(value || '')
+        .replace(/^\((?:lircay|talca)\)\s*/i, '')
+        .replace(/\s*\([^)]*\)\s*$/g, '')
+        .trim()
+    );
+  }
+
+  function romanToNumber(value) {
+    const text = String(value || '').toUpperCase();
+    const match = text.match(
+      /\b(XX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/
+    );
+    if (!match) return 0;
+    const map = {
+      I: 1,
+      II: 2,
+      III: 3,
+      IV: 4,
+      V: 5,
+      VI: 6,
+      VII: 7,
+      VIII: 8,
+      IX: 9,
+      X: 10,
+      XI: 11,
+      XII: 12,
+      XIII: 13,
+      XIV: 14,
+      XV: 15,
+      XVI: 16,
+      XVII: 17,
+      XVIII: 18,
+      XIX: 19,
+      XX: 20
+    };
+    return map[match[1]] || 0;
+  }
+
+  function allCurriculumCourses() {
+    if (!state.curriculum) return [];
+    return state.curriculum.levels.flatMap((level) =>
+      level.courses.map((course) => ({ ...course, level: level.level }))
+    );
+  }
+
+  function findCurriculumCourse(course) {
+    if (!course || !state.curriculum) return null;
+    const list = allCurriculumCourses();
+    const key = normalizeMatchKey(course.name);
+    const clean = cleanCourseNameForMatch(course.name);
+    const exact =
+      list.find((item) => normalizeMatchKey(item.name) === key) ||
+      list.find((item) => cleanCourseNameForMatch(item.name) === clean);
+    if (exact) return exact;
+    if (/ingl[eé]s/i.test(course.name)) {
+      const codeMatch = String(course.code || '').match(/C1T(\d)ING/i);
+      const wanted = codeMatch
+        ? parseInt(codeMatch[1], 10)
+        : romanToNumber(course.name);
+      if (wanted) {
+        const english = list.find(
+          (item) =>
+            /idioma extranjero/i.test(item.name) &&
+            romanToNumber(item.name) === wanted
+        );
+        if (english) return english;
+      }
+    }
+    return null;
+  }
+
+  function courseCredits(course) {
+    const own = Math.max(0, Number(course && course.credits) || 0);
+    if (own > 0) return own;
+    const mallaCourse = findCurriculumCourse(course);
+    return mallaCourse ? mallaCourse.credits : 0;
+  }
+
+  function courseFinalGrade(course) {
+    if (!course) return null;
+    const official = normalizeOfficialGrade(course.officialFinalGrade);
+    if (official !== null) return official;
+    const stats = computeCourseStats(course);
+    if (stats.isComplete && stats.effectiveFinalGrade !== null) {
+      return stats.effectiveFinalGrade;
+    }
+    return null;
+  }
+
+  function allCourseEntries() {
+    const entries = [];
+    if (state.semester) {
+      state.courses.forEach((course) =>
+        entries.push({ course, semester: state.semester, active: true })
+      );
+    }
+    state.semesterArchives.forEach((semester) => {
+      (semester.courses || []).forEach((course) =>
+        entries.push({ course, semester, active: false })
+      );
+    });
+    return entries;
+  }
+
+  function computeSemesterSummary(semester) {
+    const courses = Array.isArray(semester.courses) ? semester.courses : [];
+    let credits = 0;
+    let gradedCredits = 0;
+    let weighted = 0;
+    let simple = 0;
+    let graded = 0;
+    let approved = 0;
+    let failed = 0;
+    let inProgress = 0;
+    courses.forEach((course) => {
+      const creditValue = courseCredits(course);
+      credits += creditValue;
+      const final = courseFinalGrade(course);
+      if (final === null) {
+        inProgress += 1;
+        return;
+      }
+      graded += 1;
+      simple += final;
+      if (creditValue > 0) {
+        gradedCredits += creditValue;
+        weighted += final * creditValue;
+      }
+      if (final >= (Number(course.passMark) || 3.95)) {
+        approved += 1;
+      } else {
+        failed += 1;
+      }
+    });
+    const average =
+      graded === 0
+        ? null
+        : gradedCredits > 0
+          ? weighted / gradedCredits
+          : simple / graded;
+    const status =
+      semester.startDate > todayIso()
+        ? 'Planificado'
+        : semesterContainsDate(semester, todayIso())
+          ? 'En curso'
+          : courses.length === 0
+            ? 'Vacío'
+            : inProgress > 0
+              ? 'Parcial'
+              : 'Cerrado';
+    return { credits, graded, approved, failed, inProgress, average, status };
+  }
+
+  function computeCareerStats() {
+    const entries = allCourseEntries();
+    let loadedCredits = 0;
+    let loadedApprovedCredits = 0;
+    let gradedCredits = 0;
+    let weighted = 0;
+    let simple = 0;
+    let graded = 0;
+    let approved = 0;
+    let failed = 0;
+    let inProgress = 0;
+    entries.forEach((entry) => {
+      const creditValue = courseCredits(entry.course);
+      loadedCredits += creditValue;
+      const final = courseFinalGrade(entry.course);
+      if (final === null) {
+        inProgress += 1;
+        return;
+      }
+      graded += 1;
+      simple += final;
+      if (creditValue > 0) {
+        gradedCredits += creditValue;
+        weighted += final * creditValue;
+      }
+      if (final >= (Number(entry.course.passMark) || 3.95)) {
+        approved += 1;
+        loadedApprovedCredits += creditValue;
+      } else {
+        failed += 1;
+      }
+    });
+    const average =
+      graded === 0
+        ? null
+        : gradedCredits > 0
+          ? weighted / gradedCredits
+          : simple / graded;
+    const curriculum = state.curriculum;
+    const base = curriculum ? curriculum.creditsBase : 0;
+    const totalCredits = curriculum ? curriculum.totalCredits : 0;
+    const earnedCredits = base + loadedApprovedCredits;
+    const pendingCredits = totalCredits > 0 ? Math.max(0, totalCredits - earnedCredits) : null;
+    const progress =
+      totalCredits > 0 ? Math.min(100, (earnedCredits / totalCredits) * 100) : null;
+    const courseCount = curriculum ? curriculum.courseCount : entries.length;
+    return {
+      entries,
+      average,
+      gradedCredits,
+      graded,
+      approved,
+      failed,
+      inProgress,
+      loadedCredits,
+      loadedApprovedCredits,
+      base,
+      totalCredits,
+      earnedCredits,
+      pendingCredits,
+      progress,
+      courseCount
+    };
+  }
+
+  function cumulativeCurriculumCredits(levelNumber) {
+    if (!state.curriculum) return 0;
+    return state.curriculum.levels
+      .filter((level) => level.level !== 98 && level.level <= levelNumber)
+      .reduce(
+        (total, level) =>
+          total + level.courses.reduce((sum, course) => sum + course.credits, 0),
+        0
+      );
+  }
+
+  function isLevelCompletedByCredits(levelNumber) {
+    if (!state.curriculum || levelNumber === 98) return false;
+    const cumulative = cumulativeCurriculumCredits(levelNumber);
+    return cumulative > 0 && computeCareerStats().earnedCredits >= cumulative;
+  }
+
+  function getMallaCourseState(mallaCourse) {
+    const graded = allCourseEntries()
+      .map((entry) => {
+        const match = findCurriculumCourse(entry.course);
+        if (!match || match.id !== mallaCourse.id) return null;
+        return {
+          ...entry,
+          final: courseFinalGrade(entry.course),
+          credits: courseCredits(entry.course)
+        };
+      })
+      .filter(Boolean);
+    const approved = graded.find(
+      (item) =>
+        item.final !== null && item.final >= (Number(item.course.passMark) || 3.95)
+    );
+    if (approved) {
+      return { status: 'approved', entry: approved, final: approved.final };
+    }
+    const failed = graded
+      .filter(
+        (item) =>
+          item.final !== null && item.final < (Number(item.course.passMark) || 3.95)
+      )
+      .sort((a, b) =>
+        String(b.semester ? b.semester.startDate : '').localeCompare(
+          String(a.semester ? a.semester.startDate : '')
+        )
+      )[0];
+    if (failed) {
+      return { status: 'failed', entry: failed, final: failed.final };
+    }
+    const open = graded.filter((item) => item.final === null);
+    const currentOpen = open.find(
+      (item) =>
+        !item.semester ||
+        !item.semester.startDate ||
+        item.semester.startDate <= todayIso()
+    );
+    if (currentOpen) {
+      return { status: 'inprogress', entry: currentOpen };
+    }
+    if (open.length > 0) {
+      return { status: 'planned', entry: open[0] };
+    }
+    if (mallaCourse.completed || isLevelCompletedByCredits(mallaCourse.level)) {
+      return { status: 'completed' };
+    }
+    return { status: 'pending' };
+  }
+
+  function getMallaLevelStats(level) {
+    const states = level.courses.map((course) => ({
+      course,
+      ...getMallaCourseState(course)
+    }));
+    const approved = states.filter(
+      (item) => item.status === 'approved' || item.status === 'completed'
+    ).length;
+    const failed = states.filter((item) => item.status === 'failed').length;
+    const inProgress = states.filter((item) => item.status === 'inprogress').length;
+    const planned = states.filter((item) => item.status === 'planned').length;
+    const pending = states.filter((item) => item.status === 'pending').length;
+    const credits = level.courses.reduce((sum, course) => sum + course.credits, 0);
+    return {
+      states,
+      approved,
+      failed,
+      inProgress,
+      planned,
+      pending,
+      credits,
+      completed: states.length > 0 && approved === states.length
+    };
+  }
+
+  function getNextMallaLevel() {
+    if (!state.curriculum) return null;
+    const levels = state.curriculum.levels.filter(
+      (level) => level.level !== 98 && level.courses.length > 0
+    );
+    if (levels.length === 0) return null;
+    const maxLevel = (() => {
+      const levelsWithCourses = allCourseEntries()
+        .filter(
+          (entry) =>
+            !entry.semester ||
+            !entry.semester.startDate ||
+            entry.semester.startDate <= todayIso()
+        )
+        .map((entry) => {
+          const match = findCurriculumCourse(entry.course);
+          return match ? match.level : null;
+        })
+        .filter(Boolean);
+      return levelsWithCourses.length > 0 ? Math.max(...levelsWithCourses) : 0;
+    })();
+    const afterCurrent = levels.find(
+      (level) =>
+        level.level > maxLevel &&
+        level.courses.some((course) => {
+          const status = getMallaCourseState(course).status;
+          return status !== 'approved' && status !== 'completed';
+        })
+    );
+    if (afterCurrent) return afterCurrent;
+    return (
+      levels.find((level) =>
+        level.courses.some((course) => {
+          const status = getMallaCourseState(course).status;
+          return status !== 'approved' && status !== 'completed';
+        })
+      ) || null
+    );
+  }
+
+  function findMallaCourseByName(name) {
+    if (!state.curriculum) return null;
+    const key = normalizeMatchKey(name);
+    const clean = cleanCourseNameForMatch(name);
+    return (
+      allCurriculumCourses().find((course) => normalizeMatchKey(course.name) === key) ||
+      allCurriculumCourses().find(
+        (course) => cleanCourseNameForMatch(course.name) === clean
+      ) ||
+      null
+    );
+  }
+
+  function getMallaCourseDisplay(mallaCourse, nextLevel, careerStats) {
+    const base = getMallaCourseState(mallaCourse);
+    if (base.status !== 'pending') return base;
+    const stats = careerStats || computeCareerStats();
+    const prerequisites = (mallaCourse.prerequisites || []).map((name) => {
+      const malla = findMallaCourseByName(name);
+      return {
+        name,
+        malla,
+        status: malla ? getMallaCourseState(malla).status : 'unknown'
+      };
+    });
+    const failed = prerequisites.find((item) => item.status === 'failed');
+    if (failed) {
+      return { status: 'blocked', reason: `Requiere aprobar ${failed.name}` };
+    }
+    if (
+      mallaCourse.creditsRequired &&
+      stats.earnedCredits < mallaCourse.creditsRequired
+    ) {
+      const missing = Math.max(0, mallaCourse.creditsRequired - stats.earnedCredits);
+      return {
+        status: 'blocked',
+        reason: `Faltan ${missing} crédito${missing === 1 ? '' : 's'} (requiere ${mallaCourse.creditsRequired})`
+      };
+    }
+    const pending = prerequisites.find(
+      (item) =>
+        item.status === 'pending' ||
+        item.status === 'planned' ||
+        item.status === 'unknown'
+    );
+    if (pending) {
+      if (nextLevel && mallaCourse.level === nextLevel.level) {
+        return { status: 'blocked', reason: `Requiere ${pending.name}` };
+      }
+      return { status: 'pending' };
+    }
+    const inProgress = prerequisites.find((item) => item.status === 'inprogress');
+    if (inProgress) {
+      if (nextLevel && mallaCourse.level === nextLevel.level) {
+        return {
+          status: 'available',
+          reason: `Sujeto a aprobar ${inProgress.name}`
+        };
+      }
+      return { status: 'pending' };
+    }
+    return {
+      status:
+        nextLevel && mallaCourse.level === nextLevel.level ? 'available' : 'pending'
+    };
+  }
+
+  function getMallaLevelDisplay(level, nextLevel) {
+    const stats = getMallaLevelStats(level);
+    const isNext = Boolean(nextLevel && nextLevel.level === level.level);
+    let status = 'pending';
+    if (stats.completed) status = 'completed';
+    else if (stats.inProgress > 0) status = 'current';
+    else if (stats.failed > 0) status = 'failed';
+    else if (stats.planned > 0) status = 'planned';
+    else if (isNext) status = 'next';
+    else if (stats.approved > 0) status = 'partial';
+    return { ...stats, isNext, status };
+  }
+
+  function semesterLevelLabel(semester) {
+    const levels = (semester.courses || [])
+      .map((course) => {
+        const match = findCurriculumCourse(course);
+        return match && match.level !== 98 ? match.level : null;
+      })
+      .filter(Boolean);
+    if (levels.length === 0) return '';
+    const counts = new Map();
+    levels.forEach((level) => counts.set(level, (counts.get(level) || 0) + 1));
+    const top = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
+    return top ? `N${top[0]}` : '';
+  }
+
+  function latestPastSemester() {
+    const today = todayIso();
+    return (
+      allSemesters()
+        .filter((semester) => semester.startDate && semester.startDate <= today)
+        .sort((a, b) =>
+          String(b.startDate).localeCompare(String(a.startDate))
+        )[0] ||
+      state.semester ||
+      suggestSemesterForDate(today)
+    );
+  }
+
+  function createCourseFromMalla(mallaCourse, periodName, isRetake = false) {    return normalizeCourseShape({
+      id: uid(),
+      name: mallaCourse.name,
+      period: periodName,
+      credits: mallaCourse.credits,
+      level: mallaCourse.level,
+      type: mallaCourse.type,
+      mallaId: mallaCourse.id,
+      isRetake,
+      passMark: 3.95,
+      units: [
+        {
+          id: uid(),
+          name: 'Evaluaciones del Ramo',
+          weight: 100,
+          exigible: true,
+          evals: [
+            {
+              id: uid(),
+              name: 'Evaluación 1',
+              date: '',
+              weight: 100,
+              grade: null
+            }
+          ]
+        }
+      ],
+      acumOpcional: { enabled: false, weight: 30, grade: null, date: '' },
+      attendance: {
+        enabled: false,
+        minPct: 80,
+        attended: 0,
+        held: 0,
+        totalEstimated: null
+      }
+    });
   }
 
   function archiveActiveSemester() {
@@ -2926,6 +3652,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       courses: normalized.courses,
       semester: normalized.semester,
       semesterArchives: normalized.semesterArchives,
+      curriculum: normalized.curriculum,
       source,
       period
     };
@@ -3345,6 +4072,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       semesterBatchGroups = [];
       semesterBatchText = '';
     }
+    if (section !== 'expediente') {
+      expedienteTab = 'semestres';
+      mallaImportOpen = false;
+      plannerOpen = false;
+    }
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
     courseEditMode = false;
@@ -3486,6 +4218,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       container.innerHTML = renderAgregarRamoView();
     } else if (currentSection === 'semestres') {
       container.innerHTML = renderSemestersView();
+    } else if (currentSection === 'expediente') {
+      container.innerHTML = renderExpedienteView();
     } else if (currentSection === 'cuenta') {
       container.innerHTML = renderAccountView();
     }
@@ -3812,6 +4546,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return `
       <div class="section-nav-header">
         <button type="button" class="btn btn-sm" data-nav="home">← Volver a Inicio</button>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm btn-red" data-nav="expediente">Ver expediente</button>
+        </div>
       </div>
 
       <h2 class="section-nav-title">Semestres anteriores</h2>
@@ -3980,6 +4717,410 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       </div>
 
       <p class="semester-footnote">Cada semestre conserva sus ramos, notas y asistencia. Cargar ramos en un semestre anterior no cambia el semestre actual.</p>
+    `;
+  }
+
+  /* ==========================================================================
+     VISTA: EXPEDIENTE ACADÉMICO (tabla, malla y planificador)
+     ========================================================================== */
+  function renderMallaLevelCard(level, nextLevel, stats) {
+    const info = getMallaLevelDisplay(level, nextLevel);
+    const levelStatus =
+      {
+        completed: ['Completado', 'badge-ok'],
+        current: ['En curso', 'badge-ok'],
+        failed: ['Con reprobado', 'badge-red'],
+        planned: ['Planificado', 'badge-warn'],
+        next: ['Próximo', 'badge-warn'],
+        partial: ['Parcial', 'badge-neutral'],
+        pending: ['Pendiente', 'badge-neutral']
+      }[info.status] || ['Pendiente', 'badge-neutral'];
+
+    const rows = info.states
+      .map((stateItem) => {
+        const course = stateItem.course;
+        const display = getMallaCourseDisplay(course, nextLevel, stats);
+        const statusMap = {
+          approved: ['Aprobado', 'badge-ok'],
+          completed: ['Convalidado', 'badge-neutral'],
+          failed: ['Reprobado', 'badge-red'],
+          inprogress: ['En curso', 'badge-ok'],
+          planned: ['Planificado', 'badge-warn'],
+          available: ['Disponible', 'badge-ok'],
+          blocked: ['Bloqueado', 'badge-neutral'],
+          pending: ['Pendiente', 'badge-neutral']
+        };
+        const [label, badgeClass] = statusMap[display.status] || statusMap.pending;
+        const reason = display.reason
+          ? `<span class="exp-course-reason">${escapeHtml(display.reason)}</span>`
+          : course.isElective
+            ? '<span class="exp-course-reason">Electivo por definir.</span>'
+            : '';
+        const type = course.type ? `${escapeHtml(course.type)} · ` : '';
+        return `<div class="exp-course ${display.status === 'failed' ? 'is-failed' : ''} ${display.status === 'blocked' ? 'is-blocked' : ''}">
+          <div class="exp-course-main">
+            <strong>${escapeHtml(course.name)}</strong>
+            <span>${type}${course.credits} crédito${course.credits === 1 ? '' : 's'}${course.isElective ? ' · electivo' : ''}</span>
+            ${reason}
+          </div>
+          <span class="badge ${badgeClass}">${label}</span>
+        </div>`;
+      })
+      .join('');
+
+    return `<section class="exp-level ${info.isNext ? 'is-next' : ''}">
+      <div class="exp-level-head">
+        <div class="exp-level-title">
+          <strong>Nivel ${level.level}${level.level === 98 ? ' · Deportivo' : ''}</strong>
+          <span>${info.credits} créditos · ${level.courses.length} ramo${level.courses.length === 1 ? '' : 's'}</span>
+        </div>
+        <span class="badge ${levelStatus[1]}">${levelStatus[0]}</span>
+      </div>
+      ${rows}
+    </section>`;
+  }
+
+  function renderPlannerPanel() {
+    if (!state.curriculum) return '';
+    const nextLevel = getNextMallaLevel();
+    if (!nextLevel) {
+      return `<div class="semester-form">
+        <div class="semester-form-head">
+          <h3>Planificar próximo semestre</h3>
+          <button type="button" class="semester-form-close" data-action="close-planner" aria-label="Cerrar">×</button>
+        </div>
+        <p class="semester-form-hint">No hay un siguiente nivel pendiente en la malla.</p>
+        <div class="semester-form-actions">
+          <button type="button" class="btn btn-sm btn-ghost" data-action="close-planner">Cerrar</button>
+        </div>
+      </div>`;
+    }
+
+    const stats = computeCareerStats();
+    const baseSemester = latestPastSemester();
+    const meta = nextSemesterMeta(baseSemester);
+    const items = [];
+    const retakeMap = new Map();
+
+    nextLevel.courses.forEach((course) => {
+      const display = getMallaCourseDisplay(course, nextLevel, stats);
+      if (
+        display.status === 'approved' ||
+        display.status === 'completed' ||
+        display.status === 'inprogress'
+      ) {
+        return;
+      }
+      (course.prerequisites || []).forEach((name) => {
+        const malla = findMallaCourseByName(name);
+        if (!malla) return;
+        const mallaState = getMallaCourseState(malla);
+        if (mallaState.status === 'failed' && !retakeMap.has(malla.id)) {
+          retakeMap.set(malla.id, {
+            malla,
+            reason: `Requerido para ${course.name}`
+          });
+        }
+      });
+      const isElective = course.isElective;
+      const blocked = display.status === 'blocked';
+      const defaultChecked =
+        !blocked &&
+        (display.status === 'available' || display.status === 'failed') &&
+        (!isElective || display.status === 'failed');
+      items.push({ course, display, isElective, blocked, defaultChecked });
+    });
+
+    const retakes = Array.from(retakeMap.values());
+    const sports = allCurriculumCourses()
+      .filter((course) => course.isSport || course.level === 98)
+      .filter((course) => {
+        const status = getMallaCourseState(course).status;
+        return status === 'pending' || status === 'failed';
+      });
+
+    const selectedDefault =
+      items.filter((item) => item.defaultChecked).length + retakes.length;
+    const creditsDefault =
+      items
+        .filter((item) => item.defaultChecked)
+        .reduce((sum, item) => sum + item.course.credits, 0) +
+      retakes.reduce((sum, item) => sum + item.malla.credits, 0);
+
+    const statusMap = {
+      approved: ['Aprobado', 'badge-ok'],
+      completed: ['Convalidado', 'badge-neutral'],
+      failed: ['Reprobado', 'badge-red'],
+      inprogress: ['En curso', 'badge-ok'],
+      planned: ['Planificado', 'badge-warn'],
+      available: ['Disponible', 'badge-ok'],
+      blocked: ['Bloqueado', 'badge-neutral'],
+      pending: ['Pendiente', 'badge-neutral']
+    };
+
+    const itemRows = items
+      .map((item) => {
+        const [label, badgeClass] =
+          statusMap[item.display.status] || statusMap.pending;
+        const note = item.display.reason
+          ? `<span class="exp-planner-note">${escapeHtml(item.display.reason)}</span>`
+          : item.isElective
+            ? '<span class="exp-planner-note">Puedes dejarlo por definir y elegir después.</span>'
+            : '';
+        return `<label class="exp-planner-row ${item.blocked ? 'is-blocked' : ''} ${item.display.status === 'failed' ? 'is-failed' : ''}">
+          <input type="checkbox" class="planner-check" data-planner-kind="${item.isElective ? 'elective' : 'course'}" data-malla-id="${item.course.id}" data-credits="${item.course.credits}" data-retake="${item.display.status === 'failed' ? '1' : '0'}" ${item.defaultChecked ? 'checked' : ''} ${item.blocked ? 'disabled' : ''} />
+          <span class="exp-planner-main">
+            <strong>${escapeHtml(item.course.name)}</strong>
+            <span>${item.course.type ? `${escapeHtml(item.course.type)} · ` : ''}${item.course.credits} crédito${item.course.credits === 1 ? '' : 's'}${item.isElective ? ' · electivo' : ''}</span>
+            ${note}
+          </span>
+          <span class="badge ${badgeClass}">${label}</span>
+        </label>`;
+      })
+      .join('');
+
+    const retakeRows = retakes
+      .map(
+        (item) => `<label class="exp-planner-row is-failed">
+          <input type="checkbox" class="planner-check" data-planner-kind="retake" data-malla-id="${item.malla.id}" data-credits="${item.malla.credits}" data-retake="1" checked />
+          <span class="exp-planner-main">
+            <strong>${escapeHtml(item.malla.name)} · retomar</strong>
+            <span>${item.malla.type ? `${escapeHtml(item.malla.type)} · ` : ''}${item.malla.credits} crédito${item.malla.credits === 1 ? '' : 's'} · ${escapeHtml(item.reason)}</span>
+          </span>
+          <span class="badge badge-red">Reprobado</span>
+        </label>`
+      )
+      .join('');
+
+    const sportRows =
+      sports.length > 0
+        ? `<div class="exp-planner-sports">
+            <div class="exp-planner-sports-head">
+              <strong>Deportivo · opcional</strong>
+              <span>¿Incluir alguno este semestre?</span>
+            </div>
+            ${sports
+              .map((sport) => {
+                const status = getMallaCourseState(sport).status;
+                return `<label class="exp-planner-sport">
+                  <input type="checkbox" class="planner-check" data-planner-kind="sport" data-malla-id="${sport.id}" data-credits="${sport.credits}" />
+                  <span>${escapeHtml(sport.name)} · ${sport.credits} crédito${sport.credits === 1 ? '' : 's'}</span>
+                  <span class="badge ${status === 'failed' ? 'badge-red' : 'badge-neutral'}">${status === 'failed' ? 'Reprobado' : 'Pendiente'}</span>
+                </label>`;
+              })
+              .join('')}
+          </div>`
+        : '';
+
+    return `<div class="semester-form exp-planner">
+      <div class="semester-form-head">
+        <h3>Planificar próximo semestre</h3>
+        <button type="button" class="semester-form-close" data-action="close-planner" aria-label="Cerrar">×</button>
+      </div>
+      <p class="semester-form-hint">Nivel ${nextLevel.level} · ${escapeHtml(meta.name)} · ${fmtShortDate(meta.startDate)} – ${fmtShortDate(meta.endDate)}. La malla arma la propuesta; puedes desmarcar los ramos disponibles.</p>
+      <div class="exp-planner-list">
+        ${itemRows}
+        ${retakeRows ? `<div class="exp-planner-section">Para retomar</div>${retakeRows}` : ''}
+        ${sportRows}
+      </div>
+      <div class="exp-planner-foot">
+        <span id="planner-summary">${selectedDefault} ramo${selectedDefault === 1 ? '' : 's'} · ${creditsDefault} crédito${creditsDefault === 1 ? '' : 's'}</span>
+        <div class="exp-planner-actions">
+          <button type="button" class="btn btn-sm btn-red" data-action="create-planned-semester">Crear semestre</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="close-planner">Cancelar</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderExpedienteView() {
+    const stats = computeCareerStats();
+    const curriculum = state.curriculum;
+    const nextLevel = getNextMallaLevel();
+    const semesters = allSemesters()
+      .map((semester) => ({
+        ...semester,
+        summary: computeSemesterSummary(semester),
+        levelLabel: semesterLevelLabel(semester)
+      }))
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+
+    const semesterRows = semesters
+      .map((semester) => {
+        const summary = semester.summary;
+        const statusClass =
+          summary.status === 'En curso' || summary.status === 'Planificado'
+            ? 'badge-ok'
+            : summary.status === 'Parcial'
+              ? 'badge-warn'
+              : 'badge-neutral';
+        const statusLabel =
+          summary.status === 'En curso'
+            ? 'En curso'
+            : summary.status === 'Planificado'
+              ? 'Planificado'
+              : summary.status;
+        return `<div class="exp-tr ${semester.active ? 'is-open' : ''}">
+          <span class="exp-name">${escapeHtml(semester.name)} ${semester.levelLabel ? `<span class="exp-level-tag">${semester.levelLabel}</span>` : ''}${semester.active ? '<span class="exp-open-tag">Abierto</span>' : ''}</span>
+          <span class="exp-avg-val">${summary.average !== null ? fmtGrade(summary.average, 1) : '—'}</span>
+          <span class="exp-num">${summary.credits || '—'}</span>
+          <span><span class="badge ${statusClass}">${statusLabel}</span></span>
+        </div>`;
+      })
+      .join('');
+
+    const baseRow =
+      stats.base > 0
+        ? `<div class="exp-tr">
+            <span class="exp-name">Anteriores / convalidados</span>
+            <span class="exp-avg-val">—</span>
+            <span class="exp-num">${stats.base}</span>
+            <span><span class="badge badge-neutral">Cargado</span></span>
+          </div>`
+        : '';
+
+    const levelDots = curriculum
+      ? curriculum.levels
+          .map((level) => {
+            const info = getMallaLevelDisplay(level, nextLevel);
+            const cls =
+              info.status === 'completed'
+                ? 'is-done'
+                : info.status === 'current'
+                  ? 'is-current'
+                  : info.isNext
+                    ? 'is-next'
+                    : info.status === 'pending'
+                      ? 'is-blocked'
+                      : '';
+            return `<span class="exp-level-dot ${cls}">${level.level === 98 ? '98' : level.level}</span>`;
+          })
+          .join('')
+      : '';
+
+    const mallaSummary = curriculum
+      ? `<div class="exp-card exp-malla-card">
+          <div class="exp-card-head"><h3>Malla curricular</h3><span>${curriculum.levels.length} niveles</span></div>
+          <div class="exp-progress"><span style="width:${stats.progress !== null ? stats.progress : 0}%"></span></div>
+          <div class="exp-malla-meta"><span>${stats.earnedCredits} / ${stats.totalCredits} créditos</span><span>${stats.progress !== null ? Math.round(stats.progress) + '%' : '—'}</span></div>
+          <div class="exp-level-dots">${levelDots}</div>
+          <button type="button" class="btn btn-sm" data-action="expediente-tab" data-tab="malla">Ver malla <span aria-hidden="true">›</span></button>
+        </div>`
+      : `<div class="exp-card exp-malla-card">
+          <div class="exp-card-head"><h3>Malla curricular</h3><span>Sin malla</span></div>
+          <p class="exp-muted">Importa tu malla para calcular créditos, prerrequisitos y armar el próximo semestre.</p>
+          <button type="button" class="btn btn-sm btn-red" data-action="open-malla-import">Importar malla</button>
+        </div>`;
+
+    const calendarRows = `${semesterRows}${baseRow}`;
+
+    const careerCard = curriculum
+      ? `<div class="exp-card exp-career">
+          <div class="exp-card-head"><h3>${escapeHtml(curriculum.name)}</h3><span>${curriculum.courseCount} ramos</span></div>
+          <p class="exp-career-sub">${escapeHtml(curriculum.university || 'Universidad')} · ${curriculum.totalCredits} créditos${stats.base > 0 ? ` · ${stats.base} anteriores` : ''}</p>
+          <div class="exp-career-actions">
+            <button type="button" class="btn btn-sm" data-action="open-malla-import">Editar malla</button>
+            ${nextLevel ? `<button type="button" class="btn btn-sm btn-red" data-action="open-planner">Planificar próximo semestre</button>` : ''}
+          </div>
+        </div>`
+      : '';
+
+    const mallaForm = mallaImportOpen
+      ? `<div class="semester-form exp-malla-form">
+          <div class="semester-form-head">
+            <h3>Importar / editar malla</h3>
+            <button type="button" class="semester-form-close" data-action="close-malla-import" aria-label="Cerrar">×</button>
+          </div>
+          <p class="semester-form-hint">Pega la malla con Nivel, Asignatura, Tipo, Prerrequisito, Duración, Horas y Créditos. La app detecta niveles y prerrequisitos.</p>
+          <div class="semester-form-dates">
+            <label class="semester-form-field"><span>Carrera</span><input id="malla-form-name" type="text" value="${escapeHtml(mallaDraftName)}" /></label>
+            <label class="semester-form-field"><span>Universidad</span><input id="malla-form-university" type="text" value="${escapeHtml(mallaDraftUniversity)}" /></label>
+          </div>
+          <label class="semester-form-field"><span>Créditos anteriores / convalidados</span><input id="malla-form-base" type="number" min="0" step="1" value="${mallaDraftBase}" /></label>
+          <p class="semester-form-hint">Semestres cargados: ${stats.loadedApprovedCredits} créditos aprobados. Si tu total real es mayor, escribe la diferencia aquí.</p>
+          <textarea id="malla-form-text" class="paste-textarea" spellcheck="false" placeholder="Pega aquí la malla curricular...">${escapeHtml(mallaDraftText)}</textarea>
+          <div id="malla-import-preview" class="exp-import-preview"></div>
+          <div class="semester-form-actions">
+            <button type="button" class="btn btn-sm btn-red" data-action="save-malla">Guardar malla</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-malla-import">Cancelar</button>
+          </div>
+        </div>`
+      : '';
+
+    const plannerPanel = plannerOpen ? renderPlannerPanel() : '';
+
+    const levelCards = curriculum
+      ? curriculum.levels
+          .map((level) => renderMallaLevelCard(level, nextLevel, stats))
+          .join('')
+      : '';
+
+    return `
+      <div class="section-nav-header">
+        <button type="button" class="btn btn-sm" data-nav="home">← Volver a Inicio</button>
+        <div class="section-nav-actions">
+          <button type="button" class="btn btn-sm" data-nav="cuenta">Mi Cuenta</button>
+        </div>
+      </div>
+
+      <h2 class="section-nav-title">Expediente</h2>
+      <p class="section-nav-sub">Promedio general ponderado por créditos, todos los semestres y la malla de la carrera. El semestre en curso queda aparte del promedio.</p>
+
+      <div class="exp-hero">
+        <div class="exp-hero-copy">
+          <span class="exp-eyebrow">Promedio general de la carrera</span>
+          <div class="exp-avg">${stats.average !== null ? fmtGrade(stats.average, 1) : '—'} <small>/ 7.0</small></div>
+          <span class="exp-hero-sub">${stats.gradedCredits > 0 ? `Ponderado por créditos · ${stats.gradedCredits} créditos con nota` : 'Aún no hay notas finales'}</span>
+        </div>
+        <div class="exp-ring" style="background: conic-gradient(var(--red) 0 ${stats.progress !== null ? stats.progress : 0}%, var(--surface-muted) ${stats.progress !== null ? stats.progress : 0}% 100%);">
+          <div class="exp-ring-copy"><strong>${stats.progress !== null ? Math.round(stats.progress) + '%' : '—'}</strong><span>avance</span></div>
+        </div>
+      </div>
+
+      <div class="exp-kpis">
+        <div><span>Créditos</span><strong>${stats.earnedCredits}</strong><small>${stats.totalCredits > 0 ? `de ${stats.totalCredits}` : 'sin malla'}</small></div>
+        <div><span>Con nota</span><strong>${stats.approved}</strong><small>${stats.courseCount > 0 ? `de ${stats.courseCount}` : 'ramos'}</small></div>
+        <div><span>Semestres</span><strong>${semesters.length}</strong><small>${semesters.filter((semester) => semester.summary.status === 'En curso').length} en curso</small></div>
+      </div>
+
+      <div class="segmented segmented-2 exp-tabs" role="tablist" aria-label="Vista del expediente">
+        <button type="button" class="segmented-btn ${expedienteTab === 'semestres' ? 'active' : ''}" role="tab" aria-selected="${expedienteTab === 'semestres' ? 'true' : 'false'}" data-action="expediente-tab" data-tab="semestres">Semestres</button>
+        <button type="button" class="segmented-btn ${expedienteTab === 'malla' ? 'active' : ''}" role="tab" aria-selected="${expedienteTab === 'malla' ? 'true' : 'false'}" data-action="expediente-tab" data-tab="malla">Malla</button>
+      </div>
+
+      ${
+        expedienteTab === 'semestres'
+          ? `<div class="exp-card">
+              <div class="exp-card-head"><h3>Semestres</h3><span>${semesters.length}</span></div>
+              <div class="exp-table">
+                <div class="exp-tr exp-th"><span>Semestre</span><span>Prom.</span><span>Créd.</span><span>Estado</span></div>
+                ${calendarRows || '<p class="exp-muted">Aún no hay semestres.</p>'}
+              </div>
+              <div class="exp-table-foot"><span>${stats.earnedCredits} créditos acumulados</span><span>${stats.pendingCredits !== null ? `${stats.pendingCredits} pendientes` : 'Sin malla'}</span></div>
+              <details class="exp-help">
+                <summary>Cómo se calcula el promedio</summary>
+                <p>Cada nota final pesa según los créditos del ramo. Por ejemplo, 5.0 en un ramo de 5 créditos y 6.0 en uno de 3: (5.0×5 + 6.0×3) / 8 = 5.4.</p>
+                <p>Los ramos en curso no entran al promedio. Los créditos anteriores se suman al avance, pero no al promedio si no tienen nota cargada.</p>
+              </details>
+            </div>
+            ${mallaSummary}`
+          : `<div class="exp-malla-view">
+              ${careerCard}
+              ${mallaForm}
+              ${plannerPanel}
+              ${
+                curriculum
+                  ? `<div class="exp-legend"><span><i class="ok"></i>Aprobado</span><span><i class="current"></i>En curso</span><span><i class="avail"></i>Disponible</span><span><i class="fail"></i>Reprobado</span><span><i class="blocked"></i>Bloqueado</span></div>
+                     <div class="exp-levels">${levelCards}</div>
+                     ${stats.base === 0 ? `<p class="exp-note">Si tienes créditos de semestres anteriores, agrégalos en <b>Editar malla</b> para que el avance y los prerrequisitos calcen.</p>` : ''}`
+                  : `<div class="exp-card exp-empty-malla">
+                      <h3>Importa tu malla curricular</h3>
+                      <p class="exp-muted">Con la malla la app calcula créditos, prerrequisitos, electivos y el próximo semestre. Sirve para cualquier carrera.</p>
+                      <button type="button" class="btn btn-red" data-action="open-malla-import">Importar malla</button>
+                    </div>`
+              }
+            </div>`
+      }
     `;
   }
 
@@ -6108,6 +7249,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const rut = currentUser?.rut || '';
     const maskedRut = window.AuthUtils ? window.AuthUtils.maskRut(rut) : '—';
     const themePreference = window.NotasTheme ? window.NotasTheme.getPreference() : 'system';
+    const career = computeCareerStats();
     const backup = readBackup();
     const canRestoreBackup = Boolean(
       backup && countCoursesInState(backup) > countCoursesInState(state)
@@ -6199,6 +7341,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         }
 
         <div class="account-actions">
+          <button type="button" class="account-action-tile" data-nav="expediente">
+            <span class="account-action-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+            </span>
+            <span><b>Expediente académico</b><small>Promedio ${career.average !== null ? fmtGrade(career.average, 1) : '—'} · ${career.totalCredits > 0 ? `${career.earnedCredits}/${career.totalCredits} créditos` : 'Importa tu malla'}</small></span>
+          </button>
           <button type="button" class="account-action-tile" data-nav="semestres">
             <span class="account-action-icon">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
@@ -6736,6 +7884,45 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     `;
   }
 
+  function updateMallaImportPreview(rawText) {
+    const previewEl = document.getElementById('malla-import-preview');
+    if (!previewEl) return;
+    const text = String(rawText || '').trim();
+    if (!text) {
+      previewEl.innerHTML = '';
+      return;
+    }
+    const parsed = UtalcaParser.parseCurriculum(text);
+    if (!parsed.courseCount) {
+      previewEl.innerHTML =
+        '<strong>No se detectaron ramos.</strong> Revisa que el texto tenga el nivel, la asignatura y los créditos.';
+      return;
+    }
+    const levelsText = parsed.levels
+      .map((level) => `Nivel ${level.level}: ${level.courses.length}`)
+      .join(' · ');
+    const warnings =
+      parsed.warnings.length > 0
+        ? `<ul>${parsed.warnings
+            .map((warning) => `<li>${escapeHtml(warning)}</li>`)
+            .join('')}</ul>`
+        : '';
+    previewEl.innerHTML = `<strong>${parsed.levels.length} niveles · ${parsed.courseCount} ramos · ${parsed.totalCredits} créditos</strong><span style="display:block;margin-top:2px;">${levelsText}</span>${warnings}`;
+  }
+
+  function updatePlannerSummary() {
+    const summaryEl = document.getElementById('planner-summary');
+    if (!summaryEl) return;
+    const checked = Array.from(
+      document.querySelectorAll('.planner-check:checked')
+    );
+    const credits = checked.reduce(
+      (sum, input) => sum + (Number(input.dataset.credits) || 0),
+      0
+    );
+    summaryEl.textContent = `${checked.length} ramo${checked.length === 1 ? '' : 's'} · ${credits} crédito${credits === 1 ? '' : 's'}`;
+  }
+
   /**
    * Mejora la nitidez y resolución de pantallazos pequeños antes de pasarlos a Tesseract OCR
    */
@@ -7171,6 +8358,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         return;
       }
 
+      if (t.id === 'malla-form-text') {
+        updateMallaImportPreview(t.value);
+        return;
+      }
+
       const action = t.dataset.action;
       if (!action) return;
       const course = state.courses.find((c) => c.id === t.dataset.courseId);
@@ -7402,6 +8594,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
     mainContainer.addEventListener('change', async (e) => {
       const target = e.target;
+
+      if (target.classList.contains('planner-check')) {
+        updatePlannerSummary();
+        return;
+      }
 
       if (target.id === 'screenshot-file-input') {
         const file = target.files?.[0];
@@ -8531,6 +9728,183 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           break;
         }
 
+        case 'expediente-tab':
+          expedienteTab = btn.dataset.tab === 'malla' ? 'malla' : 'semestres';
+          if (expedienteTab === 'semestres') {
+            mallaImportOpen = false;
+            plannerOpen = false;
+          }
+          renderAll();
+          break;
+
+        case 'open-malla-import':
+          expedienteTab = 'malla';
+          mallaImportOpen = true;
+          plannerOpen = false;
+          mallaDraftName = state.curriculum ? state.curriculum.name : 'Mi carrera';
+          mallaDraftUniversity = state.curriculum ? state.curriculum.university : '';
+          mallaDraftBase = state.curriculum ? state.curriculum.creditsBase : 0;
+          mallaDraftText = state.curriculum ? state.curriculum.sourceText : '';
+          renderAll();
+          if (mallaDraftText.trim()) updateMallaImportPreview(mallaDraftText);
+          break;
+
+        case 'close-malla-import':
+          mallaImportOpen = false;
+          renderAll();
+          break;
+
+        case 'save-malla': {
+          const nameEl = document.getElementById('malla-form-name');
+          const universityEl = document.getElementById('malla-form-university');
+          const baseEl = document.getElementById('malla-form-base');
+          const textEl = document.getElementById('malla-form-text');
+          const name = ((nameEl && nameEl.value) || 'Mi carrera').trim();
+          const university = ((universityEl && universityEl.value) || '').trim();
+          const base = Math.max(0, parseInt(baseEl && baseEl.value, 10) || 0);
+          const text = (textEl && textEl.value) || '';
+          let levels = null;
+          let sourceText = '';
+
+          if (text.trim()) {
+            const parsed = UtalcaParser.parseCurriculum(text);
+            if (!parsed.courseCount) {
+              showCloudBanner(
+                'No se detectaron ramos. Revisa que la malla tenga Nivel, Asignatura y Créditos.',
+                'warn',
+                5000
+              );
+              break;
+            }
+            levels = parsed.levels;
+            sourceText = text;
+          } else if (state.curriculum) {
+            levels = state.curriculum.levels;
+            sourceText = state.curriculum.sourceText || '';
+          }
+
+          if (!levels || levels.length === 0) {
+            showCloudBanner('Pega la malla antes de guardar.', 'warn');
+            break;
+          }
+
+          const curriculum = normalizeCurriculum({
+            name,
+            university,
+            creditsBase: base,
+            levels,
+            sourceText,
+            importedAt: new Date().toISOString()
+          });
+          state.curriculum = curriculum;
+          saveState();
+          mallaImportOpen = false;
+          renderAll();
+          showCloudBanner(
+            `Malla guardada: ${curriculum.levels.length} niveles · ${curriculum.courseCount} ramos · ${curriculum.totalCredits} créditos.`,
+            'ok',
+            6000
+          );
+          break;
+        }
+
+        case 'open-planner':
+          expedienteTab = 'malla';
+          plannerOpen = true;
+          mallaImportOpen = false;
+          renderAll();
+          break;
+
+        case 'close-planner':
+          plannerOpen = false;
+          renderAll();
+          break;
+
+        case 'create-planned-semester': {
+          if (!state.curriculum) {
+            showCloudBanner('Primero importa tu malla.', 'warn');
+            break;
+          }
+          const checked = Array.from(
+            document.querySelectorAll('.planner-check:checked')
+          );
+          if (checked.length === 0) {
+            showCloudBanner('Selecciona al menos un ramo.', 'warn');
+            break;
+          }
+          const meta = nextSemesterMeta(latestPastSemester());
+          const mallaById = new Map(
+            allCurriculumCourses().map((course) => [course.id, course])
+          );
+          const courses = [];
+          const seen = new Set();
+          checked.forEach((input) => {
+            const malla = mallaById.get(input.dataset.mallaId);
+            if (!malla || seen.has(malla.id)) return;
+            seen.add(malla.id);
+            courses.push(
+              createCourseFromMalla(
+                malla,
+                meta.name,
+                input.dataset.plannerKind === 'retake' ||
+                  input.dataset.retake === '1'
+              )
+            );
+          });
+          if (courses.length === 0) {
+            showCloudBanner('No se pudieron armar los ramos seleccionados.', 'warn');
+            break;
+          }
+
+          const existing = allSemesters().find(
+            (semester) => semester.name === meta.name
+          );
+          let added = 0;
+          let skipped = 0;
+          if (existing) {
+            const result = existing.active
+              ? addCoursesToCourseList(state.courses, courses)
+              : addCoursesToSemesterArchive(existing.id, courses);
+            added = result.added;
+            skipped = result.skipped;
+          } else if (semesterContainsDate(meta, todayIso())) {
+            createSemester(meta.name, meta.startDate, meta.endDate);
+            state.courses = normalizeCourses(courses);
+            added = courses.length;
+          } else {
+            state.semesterArchives.unshift({
+              id: uid(),
+              name: meta.name,
+              startDate: meta.startDate,
+              endDate: meta.endDate,
+              courses: normalizeCourses(courses)
+            });
+            added = courses.length;
+          }
+
+          if (added === 0 && skipped > 0) {
+            showCloudBanner(
+              `Esos ${skipped} ramo${skipped === 1 ? '' : 's'} ya estaban en ${meta.name}.`,
+              'warn'
+            );
+            break;
+          }
+
+          plannerOpen = false;
+          saveState();
+          renderAll();
+          showCloudBanner(
+            `Semestre ${meta.name} creado con ${added} ramo${added === 1 ? '' : 's'}.` +
+              (skipped > 0
+                ? ` ${skipped} ya existía${skipped === 1 ? '' : 'n'}.`
+                : ''),
+            'ok',
+            6000
+          );
+          navigateTo('semestres');
+          break;
+        }
+
         case 'open-move-semester':
           semesterMoveMode = true;
           semesterFormMode = null;
@@ -8881,7 +10255,10 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
 
         case 'reset-demo':
           if (confirm('¿Cargar los ramos de ejemplo? Se reemplazarán los ramos actuales.')) {
-            state = normalizeStatePayload({ courses: getDefaultCourses() });
+            state = normalizeStatePayload({
+              courses: getDefaultCourses(),
+              curriculum: state.curriculum
+            });
             finalizeLoadedSemesters();
             saveState();
             navigateTo('home', null);
