@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '56';
+const APP_VERSION = '57';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1996,6 +1996,51 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return backup;
   }
 
+  function listBackupSemesters(backup) {
+    if (!backup) return [];
+    const list = [];
+    const activeCourses = Array.isArray(backup.courses) ? backup.courses : [];
+    if (backup.semester && activeCourses.length > 0) {
+      list.push({ ...backup.semester, courses: activeCourses });
+    }
+    (Array.isArray(backup.semesterArchives) ? backup.semesterArchives : []).forEach(
+      (semester) => {
+        if (Array.isArray(semester.courses) && semester.courses.length > 0) {
+          list.push({ ...semester, courses: semester.courses });
+        }
+      }
+    );
+    return list;
+  }
+
+  function getRecoverableBackupSemesters() {
+    const backup = readBackup();
+    if (!backup) return [];
+    const currentByName = new Map(
+      allSemesters().map((semester) => [semester.name, semester])
+    );
+    return listBackupSemesters(backup)
+      .map((source) => {
+        const current = currentByName.get(source.name);
+        const currentCount =
+          current && Array.isArray(current.courses) ? current.courses.length : 0;
+        if (!current) {
+          return { ...source, recoveryAction: 'new', currentCount: 0 };
+        }
+        if (currentCount < source.courses.length) {
+          return {
+            ...source,
+            recoveryAction: 'merge',
+            currentCount,
+            currentId: current.id
+          };
+        }
+        return null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+  }
+
   function countCoursesInState(payload) {
     if (!payload) return 0;
     const active = Array.isArray(payload.courses) ? payload.courses.length : 0;
@@ -3496,6 +3541,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const importTarget = semesterImportTargetId
       ? state.semesterArchives.find((semester) => semester.id === semesterImportTargetId)
       : null;
+    const recoverableBackup = getRecoverableBackupSemesters();
+    const backupSavedAt = readBackup()?.savedAt || '';
+    const backupSavedLabel =
+      backupSavedAt && !Number.isNaN(new Date(backupSavedAt).getTime())
+        ? new Date(backupSavedAt).toLocaleString('es-CL')
+        : '';
 
     const renderCard = (semester) => {
         const inRange = semesterContainsDate(semester, today);
@@ -3635,6 +3686,33 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                     : 'Guardar ramos'
                 }</button>
                 <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-semester-import">Cancelar</button>
+              </div>
+            </div>`
+          : ''
+      }
+
+      ${
+        recoverableBackup.length > 0
+          ? `<div class="semester-recover">
+              <div class="semester-recover-copy">
+                <strong>Datos recuperables de la copia local</strong>
+                <span>La copia guardada antes de eliminar todavía tiene estos ramos${backupSavedLabel ? ` (copia del ${escapeHtml(backupSavedLabel)})` : ''}:</span>
+                <ul>
+                  ${recoverableBackup
+                    .map(
+                      (semester) =>
+                        `<li>${escapeHtml(semester.name)} · ${semester.courses.length} ramo${semester.courses.length === 1 ? '' : 's'}${semester.recoveryAction === 'merge' ? ` (ahora tiene ${semester.currentCount})` : ''}</li>`
+                    )
+                    .join('')}
+                </ul>
+              </div>
+              <div class="semester-recover-actions">
+                ${recoverableBackup
+                  .map(
+                    (semester) =>
+                      `<button type="button" class="btn btn-sm btn-red" data-action="recover-backup-semester" data-semester-name="${escapeHtml(semester.name)}">Recuperar ${escapeHtml(semester.name)}</button>`
+                  )
+                  .join('')}
               </div>
             </div>`
           : ''
@@ -8081,6 +8159,65 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           renderAll();
           showCloudBanner(
             `Semestre ${name} creado. Pega sus ramos aquí abajo para cargarlos.`,
+            'ok',
+            6000
+          );
+          break;
+        }
+
+        case 'recover-backup-semester': {
+          const name = (btn.dataset.semesterName || '').trim();
+          const backup = readBackup();
+          const source = listBackupSemesters(backup).find(
+            (semester) => semester.name === name
+          );
+          if (!source) {
+            showCloudBanner('Esa copia del semestre ya no está disponible.', 'warn');
+            break;
+          }
+          const courses = normalizeCourses(source.courses);
+          const current = allSemesters().find(
+            (semester) => semester.name.trim().toLowerCase() === name.toLowerCase()
+          );
+          if (current) {
+            let added = 0;
+            let skipped = 0;
+            if (current.active) {
+              courses.forEach((course) => {
+                if (findCourseForSync(state.courses, course)) {
+                  skipped += 1;
+                } else {
+                  state.courses.push(course);
+                  added += 1;
+                }
+              });
+            } else {
+              const result = addCoursesToSemesterArchive(current.id, courses);
+              added = result.added;
+              skipped = result.skipped;
+            }
+            if (added === 0) {
+              showCloudBanner('La copia no tiene ramos nuevos para agregar.', 'warn');
+              break;
+            }
+            saveState();
+            renderAll();
+            showCloudBanner(
+              `${added} ramo${added === 1 ? '' : 's'} recuperado${added === 1 ? '' : 's'} en ${current.name}.` +
+                (skipped > 0 ? ` ${skipped} ya existía${skipped === 1 ? '' : 'n'}.` : ''),
+              'ok',
+              6000
+            );
+            break;
+          }
+          const meta = normalizeSemesterMeta(source, suggestSemesterForDate(todayIso()));
+          const existingIds = new Set(allSemesters().map((semester) => semester.id));
+          if (existingIds.has(meta.id)) meta.id = uid();
+          state.semesterArchives.unshift({ ...meta, courses });
+          saveState();
+          renderAll();
+          showCloudBanner(
+            `Semestre ${name} recuperado con ${courses.length} ramo${courses.length === 1 ? '' : 's'}.`,
             'ok',
             6000
           );
