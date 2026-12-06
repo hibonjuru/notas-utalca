@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bocetos · Expediente + Malla</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+
+  /* ============ Preview shell ============ */
+  body.pv-body {
+    padding: 0;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI",
+      Roboto, Helvetica, Arial, sans-serif;
+  }
+  .pv-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .pv-header-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 16px 24px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .pv-eyebrow {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--red);
+  }
+  .pv-header h1 {
+    margin: 4px 0 0;
+    font-size: 1.22rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .pv-header p {
+    margin: 4px 0 0;
+    max-width: 640px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .pv-theme {
+    min-height: 36px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-soft);
+    border-radius: 999px;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .pv-main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 26px 24px 80px;
+  }
+  .pv-section { margin-bottom: 42px; }
+  .pv-section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .pv-num {
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--red);
+  }
+  .pv-section h2 {
+    margin: 0;
+    font-size: 0.98rem;
+    letter-spacing: -0.01em;
+  }
+  .pv-section-sub {
+    margin: 0 0 16px 0;
+    max-width: 780px;
+    font-size: 0.73rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+  }
+  .pv-stage {
+    display: flex;
+    gap: 26px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .pv-phone-wrap { display: flex; flex-direction: column; gap: 9px; }
+  .pv-phone-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  .pv-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+    background: var(--red-soft);
+    border: 1px solid var(--red-border);
+    color: var(--red);
+    font-size: 0.62rem;
+    font-weight: 800;
+  }
+  .pv-phone {
+    width: 390px;
+    max-width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: 30px;
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+  }
+  .pv-screen {
+    padding: 12px 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--bg);
+  }
+  .pv-note {
+    width: 390px;
+    max-width: 100%;
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.68rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+  .pv-note strong { color: var(--text-soft); }
+  .pv-note ul { margin: 6px 0 0; padding-left: 16px; }
+  .pv-note li { margin-bottom: 3px; }
+  .pv-desktop-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .pv-desktop {
+    min-width: 920px;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.26);
+  }
+  .pv-windowbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .pv-windowbar span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .pv-windowbar span:nth-child(1) { background: #e16b6b; }
+  .pv-windowbar span:nth-child(2) { background: #d8b45c; }
+  .pv-windowbar span:nth-child(3) { background: #63a86b; }
+  .pv-windowbar em {
+    margin-left: 8px;
+    font-style: normal;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+  }
+  .pv-recommend {
+    max-width: 880px;
+    padding: 13px 15px;
+    border: 1px solid var(--red-border);
+    border-left: 3px solid var(--red);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 0.75rem;
+    line-height: 1.6;
+    color: var(--text-soft);
+  }
+  .pv-recommend strong { color: var(--text); }
+  .pv-footer-note {
+    margin-top: 12px;
+    font-size: 0.66rem;
+    color: var(--text-muted);
+  }
+  .pv-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .pv-header-inner { padding: 14px 16px; align-items: flex-start; }
+    .pv-header p { display: none; }
+    .pv-main { padding: 20px 14px 60px; }
+    .pv-grid-2 { grid-template-columns: 1fr; }
+    .pv-phone, .pv-note { width: 100%; max-width: 390px; }
+  }
+
+  /* ============ Phone chrome ============ */
+  .x-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 8px 4px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  .x-status-right { display: flex; align-items: center; gap: 4px; }
+  .x-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-soft); opacity: 0.7; }
+  .x-bat {
+    width: 17px; height: 9px; border: 1px solid var(--text-soft); border-radius: 3px;
+    position: relative; opacity: 0.75;
+  }
+  .x-bat::after {
+    content: ''; position: absolute; right: 1px; top: 1px; bottom: 1px; left: 2px;
+    background: var(--ok); border-radius: 1px;
+  }
+  .x-appbar {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 2px 2px 0;
+  }
+  .x-back {
+    width: 40px; height: 40px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-soft);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-appbar-main { flex: 1; min-width: 0; }
+  .x-appbar-title { font-size: 0.86rem; font-weight: 700; letter-spacing: -0.01em; }
+  .x-appbar-sub { font-size: 0.62rem; color: var(--text-muted); margin-top: 1px; }
+  .x-appbar-action {
+    width: 40px; height: 40px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-icon { width: 17px; height: 17px; display: block; }
+
+  /* ============ Shared cards ============ */
+  .x-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 12px;
+  }
+  .x-eyebrow {
+    font-size: 0.56rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-title { font-size: 0.94rem; font-weight: 700; letter-spacing: -0.01em; }
+  .x-sub { font-size: 0.68rem; color: var(--text-muted); }
+  .x-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    border-radius: 999px; padding: 2px 7px;
+    font-size: 0.56rem; font-weight: 700; white-space: nowrap;
+    background: var(--surface-muted); color: var(--text-soft);
+    border: 1px solid var(--border);
+  }
+  .x-badge--ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+  .x-badge--red { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+  .x-badge--warn { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn-border); }
+  .x-progress {
+    height: 5px; border-radius: 999px; background: var(--surface-muted); overflow: hidden;
+  }
+  .x-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--red-fill); }
+  .x-progress--ok > span { background: var(--ok); }
+  .x-btn {
+    min-height: 44px; border-radius: 10px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text-soft);
+    font-family: inherit; font-size: 0.68rem; font-weight: 700; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .x-btn--primary { background: var(--red); border-color: var(--red); color: var(--on-accent); }
+  .x-btn--full { width: 100%; }
+  .x-chevron { color: var(--text-muted); font-size: 1.15rem; line-height: 1; flex-shrink: 0; }
+  .x-num { font-variant-numeric: tabular-nums; }
+
+  /* ============ Hero ============ */
+  .x-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    border: 1px solid var(--red-border);
+    border-radius: 16px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 64%),
+      var(--surface);
+  }
+  .x-hero-copy { flex: 1; min-width: 0; }
+  .x-hero-label {
+    font-size: 0.56rem; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--red);
+  }
+  .x-hero-value {
+    font-size: 2.2rem; font-weight: 800; line-height: 1;
+    letter-spacing: -0.04em; margin-top: 4px;
+  }
+  .x-hero-value small { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); letter-spacing: 0; }
+  .x-hero-sub { font-size: 0.62rem; color: var(--text-muted); margin-top: 4px; line-height: 1.35; }
+  .x-ring {
+    width: 72px; height: 72px; flex-shrink: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--ok) 0 70%, var(--surface-muted) 70% 100%);
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .x-ring::before {
+    content: ''; position: absolute; inset: 7px;
+    border-radius: 50%; background: var(--surface);
+  }
+  .x-ring-copy {
+    position: relative; z-index: 1; text-align: center; line-height: 1.1;
+  }
+  .x-ring-copy strong { display: block; font-size: 0.82rem; font-weight: 800; }
+  .x-ring-copy span {
+    display: block; font-size: 0.48rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);
+  }
+
+  /* ============ KPIs ============ */
+  .x-kpis {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  }
+  .x-kpis > div {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 9px;
+  }
+  .x-kpis span {
+    display: block; font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-kpis strong {
+    display: block; font-size: 1rem; line-height: 1.1; margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .x-kpis small { font-size: 0.55rem; font-weight: 500; color: var(--text-muted); }
+
+  /* ============ Trend chart ============ */
+  .x-card-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .x-card-head .x-title { font-size: 0.76rem; }
+  .x-card-head span { font-size: 0.58rem; color: var(--text-muted); }
+  .x-bars {
+    display: flex; align-items: flex-end; gap: 9px;
+    height: 96px; padding: 2px 2px 0;
+  }
+  .x-bar-col {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end; gap: 3px;
+  }
+  .x-bar-value { font-size: 0.6rem; font-weight: 700; color: var(--text-soft); }
+  .x-bar-track {
+    width: 100%; height: 62px; display: flex; align-items: flex-end;
+    border-radius: 6px; background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .x-bar {
+    width: 100%; height: var(--h); border-radius: 5px 5px 0 0;
+    background: var(--red);
+  }
+  .x-bar--current {
+    height: 100%;
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--surface-muted),
+      var(--surface-muted) 4px,
+      var(--surface) 4px,
+      var(--surface) 8px
+    );
+    border: 1px dashed var(--border-strong);
+    border-radius: 5px;
+  }
+  .x-bar-label { font-size: 0.54rem; color: var(--text-muted); white-space: nowrap; }
+  .x-chart-note {
+    margin: 8px 0 0; font-size: 0.58rem; line-height: 1.4; color: var(--text-muted);
+  }
+
+  /* ============ Timeline ============ */
+  .x-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 16px;
+  }
+  .x-timeline::before {
+    content: '';
+    position: absolute;
+    left: 4px; top: 12px; bottom: 12px;
+    width: 1px;
+    background: var(--border-strong);
+  }
+  .x-tl-item { position: relative; }
+  .x-tl-dot {
+    position: absolute;
+    left: -16px; top: 21px;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--border-strong);
+  }
+  .x-tl-item.is-current .x-tl-dot {
+    background: var(--red);
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px var(--red-soft);
+  }
+  .x-semester {
+    display: flex; align-items: center; gap: 10px;
+    min-height: 64px;
+    padding: 9px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .x-semester.is-current { border-color: var(--red-border); }
+  .x-semester-main { flex: 1; min-width: 0; }
+  .x-semester-name {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 0.8rem; font-weight: 700;
+  }
+  .x-semester-meta {
+    margin-top: 2px;
+    font-size: 0.6rem; color: var(--text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .x-semester-avg { text-align: right; flex-shrink: 0; }
+  .x-semester-avg strong {
+    display: block; font-size: 1rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .x-semester-avg span {
+    display: block; margin-top: 2px;
+    font-size: 0.48rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-semester-avg .is-muted { color: var(--text-muted); font-weight: 700; }
+  .x-tl-note {
+    margin: 6px 0 0 16px;
+    font-size: 0.56rem; line-height: 1.4; color: var(--text-muted);
+  }
+
+  /* ============ Account entry ============ */
+  .x-account {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 60%),
+      var(--surface);
+    border: 1px solid var(--red-border);
+    border-radius: 16px;
+  }
+  .x-avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--red-soft); border: 1px solid var(--red-border);
+    color: var(--red);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-account-main { flex: 1; min-width: 0; }
+  .x-account-name { font-size: 0.78rem; font-weight: 700; }
+  .x-account-sub { font-size: 0.58rem; color: var(--text-muted); margin-top: 1px; }
+  .x-expediente-card {
+    padding: 12px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 65%),
+      var(--surface);
+    border: 1px solid var(--red-border);
+    border-radius: 15px;
+  }
+  .x-exp-top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  }
+  .x-exp-value {
+    font-size: 1.8rem; font-weight: 800; line-height: 1;
+    letter-spacing: -0.04em; margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .x-exp-value small {
+    font-size: 0.62rem; font-weight: 600; color: var(--text-muted);
+    letter-spacing: 0; margin-left: 3px;
+  }
+  .x-exp-copy { font-size: 0.6rem; color: var(--text-muted); margin-top: 3px; }
+  .x-exp-stats {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    margin-top: 9px; padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.58rem; color: var(--text-muted);
+  }
+  .x-exp-stats b { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+  .x-exp-actions { margin-top: 9px; }
+  .x-muted-row {
+    display: flex; align-items: center; gap: 9px;
+    min-height: 44px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.68rem; color: var(--text-soft);
+  }
+  .x-muted-row:last-child { border-bottom: 0; }
+  .x-muted-row .x-icon { color: var(--text-muted); }
+  .x-muted-row span { flex: 1; }
+
+  /* ============ Bottom nav ============ */
+  .x-bottomnav {
+    margin: 2px -12px 0;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .x-nav-item {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 0.48rem; font-weight: 600; color: var(--text-muted);
+    min-width: 0; flex: 1; text-align: center;
+  }
+  .x-nav-item.active { color: var(--red); }
+  .x-nav-item .x-icon { width: 16px; height: 16px; }
+
+  /* ============ Compact table (Concept B) ============ */
+  .x-summary-card {
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .x-summary-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.62rem; color: var(--text-muted);
+  }
+  .x-summary-row span { flex: 1; }
+  .x-summary-row strong {
+    font-size: 0.7rem; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .x-table {
+    display: flex; flex-direction: column;
+  }
+  .x-tr {
+    display: grid;
+    grid-template-columns: 1.1fr 0.7fr 0.55fr 0.85fr;
+    align-items: center;
+    gap: 6px;
+    min-height: 42px;
+    padding: 6px 2px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.62rem;
+    color: var(--text-soft);
+  }
+  .x-tr:last-child { border-bottom: 0; }
+  .x-tr.x-th {
+    min-height: 24px;
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .x-tr .x-avg {
+    font-size: 0.76rem; font-weight: 800; color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .x-tr .x-sem-name { font-weight: 700; color: var(--text); }
+  .x-tr .x-state { display: flex; justify-content: flex-start; }
+  .x-tr.x-current {
+    background: var(--red-soft);
+    border-radius: 8px;
+    border-bottom-color: transparent;
+  }
+  .x-tr.x-current .x-sem-name { color: var(--red); }
+
+  /* ============ Desktop ============ */
+  .x-desktop {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    min-height: 620px;
+  }
+  .x-desk-side {
+    border-right: 1px solid var(--border);
+    background: var(--surface-subtle);
+    padding: 14px 12px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .x-desk-brand {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.7rem; font-weight: 800; letter-spacing: -0.01em;
+  }
+  .x-desk-logo {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: var(--red); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.56rem; font-weight: 800;
+  }
+  .x-desk-nav {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 8px; border-radius: 7px;
+    font-size: 0.63rem; font-weight: 600; color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .x-desk-nav.is-active {
+    background: var(--red-soft); color: var(--red);
+  }
+  .x-desk-side-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 0.56rem; color: var(--text-muted);
+  }
+  .x-desk-main {
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .x-desk-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .x-desk-head h3 {
+    margin: 2px 0 0; font-size: 1.02rem; letter-spacing: -0.02em;
+  }
+  .x-desk-head p { margin: 3px 0 0; font-size: 0.64rem; color: var(--text-muted); }
+  .x-desk-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .x-desk-table-card { flex: 1; }
+  .x-desk-table-card .x-tr {
+    grid-template-columns: 1.2fr 0.7fr 0.6fr 0.6fr 0.85fr;
+    font-size: 0.66rem;
+    min-height: 38px;
+  }
+  .x-desk-table-card .x-tr.x-th { font-size: 0.52rem; }
+
+  /* ============ Calculation cards ============ */
+  .x-calc-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 960px;
+  }
+  @media (max-width: 720px) {
+    .x-calc-grid { grid-template-columns: 1fr; }
+  }
+  .x-calc {
+    padding: 12px 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 0.68rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+  .x-calc h4 {
+    margin: 0 0 4px; font-size: 0.74rem; color: var(--text);
+  }
+  .x-calc b { color: var(--text); }
+  .x-calc.is-pick {
+    border-color: var(--red-border);
+    background: var(--red-soft);
+  }
+  .x-calc.is-pick h4 { color: var(--red); }
+  .x-calc-table {
+    margin-top: 14px;
+    max-width: 700px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .x-calc-tr {
+    display: grid;
+    grid-template-columns: 1.1fr 0.6fr 0.6fr 0.6fr;
+    gap: 8px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.66rem;
+    color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .x-calc-tr:last-child { border-bottom: 0; }
+  .x-calc-tr.x-th {
+    background: var(--surface-subtle);
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-calc-tr.x-total { font-weight: 800; color: var(--text); background: var(--surface-subtle); }
+
+/* ============================================================
+   Expediente + malla · componentes nuevos
+   ============================================================ */
+
+/* Pestañas Semestres / Malla */
+.m-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+.m-tab {
+  flex: 1;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.m-tab.is-active {
+  background: var(--surface);
+  color: var(--red);
+  box-shadow: var(--shadow);
+}
+
+/* Tabla del expediente */
+.m-table { display: flex; flex-direction: column; }
+.m-tr {
+  display: grid;
+  grid-template-columns: 1.15fr 0.55fr 0.55fr 0.9fr;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.62rem;
+  color: var(--text-soft);
+}
+.m-tr:last-child { border-bottom: 0; }
+.m-tr.m-th {
+  min-height: 24px;
+  padding-top: 0;
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-strong);
+}
+.m-tr .m-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  color: var(--text);
+}
+.m-tr .m-avg {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.m-tr .m-num {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+.m-tr.is-current {
+  background: var(--red-soft);
+  border-radius: 8px;
+  border-bottom-color: transparent;
+}
+.m-tr.is-current .m-name { color: var(--red); }
+.m-level-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 3px;
+  font-size: 0.46rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.m-table-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  font-size: 0.55rem;
+  color: var(--text-muted);
+}
+
+/* Progreso de la malla en la portada */
+.m-malla-card { display: flex; flex-direction: column; gap: 8px; }
+.m-malla-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.m-malla-progress > span {
+  display: block;
+  height: 100%;
+  width: 24%;
+  border-radius: inherit;
+  background: var(--red);
+}
+.m-malla-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.55rem;
+  color: var(--text-muted);
+}
+.m-level-dots { display: flex; gap: 3px; flex-wrap: wrap; }
+.m-level-dot {
+  width: 19px;
+  height: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 0.46rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.m-level-dot.is-done {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok);
+}
+.m-level-dot.is-current {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+  color: var(--red);
+}
+.m-level-dot.is-next {
+  background: var(--surface);
+  border-style: dashed;
+  color: var(--text-soft);
+}
+.m-level-dot.is-blocked { opacity: 0.45; }
+
+/* Leyenda de estados */
+.m-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  font-size: 0.54rem;
+  color: var(--text-muted);
+}
+.m-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.m-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  display: inline-block;
+}
+.m-legend i.ok { background: var(--ok); }
+.m-legend i.avail { background: var(--surface); border: 2px solid var(--ok); }
+.m-legend i.fail { background: var(--danger); }
+.m-legend i.current { background: var(--red); box-shadow: 0 0 0 2px var(--red-soft); }
+.m-legend i.blocked { background: var(--border-strong); }
+
+/* Niveles de la malla */
+.m-level-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.m-level-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.m-level-head strong { font-size: 0.74rem; letter-spacing: -0.01em; }
+.m-level-head span { font-size: 0.56rem; color: var(--text-muted); }
+.m-level-head .x-badge { margin-left: auto; }
+.m-course {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.m-course:last-child { border-bottom: 0; }
+.m-course-main { flex: 1; min-width: 0; }
+.m-course-title {
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+}
+.m-course-meta {
+  margin-top: 1px;
+  font-size: 0.53rem;
+  color: var(--text-muted);
+}
+.m-course .x-badge { flex-shrink: 0; }
+.m-course.is-blocked { background: var(--surface-subtle); }
+.m-course.is-blocked .m-course-title { color: var(--text-muted); }
+.m-course.is-failed { background: var(--danger-soft); }
+.m-course.is-failed .m-course-title { color: var(--danger); }
+.m-reason {
+  padding: 0 10px 8px 32px;
+  font-size: 0.53rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.m-lock {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.m-section-note {
+  margin: 8px 0 0;
+  font-size: 0.55rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+/* Planificador */
+.m-plan { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.m-plan-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--red-border);
+  border-radius: 10px;
+  background: var(--red-soft);
+  font-size: 0.59rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+.m-plan-summary strong { color: var(--red); }
+.m-plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.m-plan-row:last-child { border-bottom: 0; }
+.m-check {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--on-accent);
+}
+.m-check.is-on { background: var(--red); border-color: var(--red); }
+.m-check.is-disabled { opacity: 0.35; }
+.m-plan-main { flex: 1; min-width: 0; }
+.m-plan-title {
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+.m-plan-meta { margin-top: 2px; font-size: 0.53rem; color: var(--text-muted); }
+.m-plan-row.is-blocked .m-plan-title { color: var(--text-muted); }
+.m-plan-row.is-failed {
+  margin: 0 -6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+}
+.m-plan-row.is-failed .m-plan-title { color: var(--danger); }
+.m-plan-note {
+  margin-top: 3px;
+  font-size: 0.53rem;
+  line-height: 1.3;
+  color: var(--danger);
+}
+.m-sport {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-subtle);
+}
+.m-sport-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+.m-sport-sub { font-size: 0.53rem; line-height: 1.35; color: var(--text-muted); }
+.m-sport-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.m-chip {
+  min-height: 30px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 0.55rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.m-chip.is-active {
+  border-color: var(--red-border);
+  background: var(--red-soft);
+  color: var(--red);
+}
+.m-plan-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.m-plan-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.55rem;
+  color: var(--text-muted);
+}
+.m-warning {
+  padding: 8px 9px;
+  border: 1px solid var(--warn-border);
+  border-radius: 9px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 0.55rem;
+  line-height: 1.35;
+}
+.m-btn {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.m-btn--primary {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--on-accent);
+}
+.m-btn--full { width: 100%; }
+
+/* Importar malla */
+.m-import { display: flex; flex-direction: column; gap: 8px; }
+.m-import textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.55rem;
+  line-height: 1.45;
+  padding: 8px;
+  outline: none;
+}
+.m-import textarea:focus { border-color: var(--red); }
+.m-import-preview {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.m-import-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+.m-import-meta { margin-top: 3px; font-size: 0.54rem; color: var(--text-muted); }
+.m-import-table {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+}
+.m-import-tr {
+  display: grid;
+  grid-template-columns: 0.35fr 1.5fr 0.35fr 0.55fr;
+  gap: 5px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.5rem;
+  color: var(--text-soft);
+}
+.m-import-tr:last-child { border-bottom: 0; }
+.m-import-tr.m-th {
+  font-size: 0.44rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.m-import-warn {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  font-size: 0.52rem;
+  line-height: 1.35;
+  color: var(--warn-text);
+}
+
+/* Escritorio: malla + planificador */
+.m-desk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.m-desk-level-table .m-tr {
+  grid-template-columns: 0.5fr 1.25fr 0.55fr 0.7fr 0.8fr;
+  min-height: 34px;
+  font-size: 0.6rem;
+}
+.m-desk-level-table .m-tr.m-th { font-size: 0.48rem; }
+.m-level-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.m-level-chip {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 0.5rem;
+  color: var(--text-muted);
+}
+.m-level-chip.is-active {
+  border-color: var(--red-border);
+  background: var(--red-soft);
+  color: var(--red);
+}
+.m-side-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--red-border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.m-side-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.m-side-plan-head strong {
+  display: block;
+  font-size: 0.72rem;
+}
+.m-side-plan-head span { font-size: 0.54rem; color: var(--text-muted); }
+.m-side-plan .m-plan-row { padding: 6px 0; }
+.m-side-plan .m-plan-title { font-size: 0.6rem; }
+.m-side-plan .m-plan-meta { font-size: 0.5rem; }
+
+@media (max-width: 900px) {
+  .m-desk-grid { grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body class="pv-body">
+<header class="pv-header">
+  <div class="pv-header-inner">
+    <div>
+      <div class="pv-eyebrow">Bocetos · Expediente + Malla</div>
+      <h1>Expediente, créditos y próximo semestre</h1>
+      <p>La tabla como base, la malla como mapa y un armado asistido que respeta prerrequisitos, créditos, electivos y deportivos. Sirve para cualquier carrera.</p>
+    </div>
+    <button class="pv-theme" id="pv-theme" type="button">Tema claro</button>
+  </div>
+</header>
+
+<main class="pv-main">
+
+  <!-- ================= 01 TABLA EXPEDIENTE ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">01</span><h2>La tabla del expediente, ahora con créditos</h2></div>
+    <p class="pv-section-sub">Tomé la tabla como base. Cada semestre muestra promedio, créditos y estado; arriba está el promedio general y el avance real de la carrera. La malla queda a un toque, en la segunda pestaña.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">A</span> Tabla + créditos <span class="x-badge x-badge--red">Base elegida</span></div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Expediente</div>
+                <div class="x-appbar-sub">Psicología · 302 créditos</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 21h14"></path></svg>
+              </div>
+            </div>
+
+            <div class="x-hero">
+              <div class="x-hero-copy">
+                <div class="x-hero-label">Promedio general de la carrera</div>
+                <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                <div class="x-hero-sub">Ponderado por créditos · 21 ramos cerrados</div>
+              </div>
+              <div class="x-ring" style="background: conic-gradient(var(--red) 0 24%, var(--surface-muted) 24% 100%);">
+                <div class="x-ring-copy"><strong>24%</strong><span>avance</span></div>
+              </div>
+            </div>
+
+            <div class="x-kpis">
+              <div><span>Créditos</span><strong>72</strong><small>de 302</small></div>
+              <div><span>Aprobados</span><strong>21</strong><small>de 69</small></div>
+              <div><span>Semestres</span><strong>4</strong><small>1 en curso</small></div>
+            </div>
+
+            <div class="m-tabs">
+              <div class="m-tab is-active">Semestres</div>
+              <div class="m-tab">Malla</div>
+            </div>
+
+            <div class="x-card">
+              <div class="x-card-head"><span class="x-title">Semestres</span><span>4</span></div>
+              <div class="m-table">
+                <div class="m-tr m-th"><span>Semestre</span><span>Prom.</span><span>Créd.</span><span>Estado</span></div>
+                <div class="m-tr is-current">
+                  <span class="m-name">2026/2 <span class="m-level-badge">N6</span></span>
+                  <span class="m-avg">—</span>
+                  <span class="m-num">30</span>
+                  <span><span class="x-badge x-badge--ok">En curso</span></span>
+                </div>
+                <div class="m-tr">
+                  <span class="m-name">2026/1 <span class="m-level-badge">N5</span></span>
+                  <span class="m-avg">5.4</span>
+                  <span class="m-num">30</span>
+                  <span><span class="x-badge">Cerrado</span></span>
+                </div>
+                <div class="m-tr">
+                  <span class="m-name">2025/1 <span class="m-level-badge">N3</span></span>
+                  <span class="m-avg">5.3</span>
+                  <span class="m-num">27</span>
+                  <span><span class="x-badge">Cerrado</span></span>
+                </div>
+                <div class="m-tr">
+                  <span class="m-name">2024/2 <span class="m-level-badge">N2</span></span>
+                  <span class="m-avg">4.9</span>
+                  <span class="m-num">15</span>
+                  <span><span class="x-badge">Cerrado</span></span>
+                </div>
+              </div>
+              <div class="m-table-foot"><span>72 créditos cerrados</span><span>230 pendientes</span></div>
+            </div>
+
+            <div class="x-card m-malla-card">
+              <div class="x-card-head" style="margin-bottom:2px;"><span class="x-title">Malla curricular</span><span>10 niveles</span></div>
+              <div class="m-malla-progress"><span></span></div>
+              <div class="m-malla-meta"><span>72 / 302 créditos</span><span>24%</span></div>
+              <div class="m-level-dots">
+                <span class="m-level-dot is-done">1</span>
+                <span class="m-level-dot is-done">2</span>
+                <span class="m-level-dot is-done">3</span>
+                <span class="m-level-dot is-done">4</span>
+                <span class="m-level-dot is-done">5</span>
+                <span class="m-level-dot is-current">6</span>
+                <span class="m-level-dot is-next">7</span>
+                <span class="m-level-dot is-blocked">8</span>
+                <span class="m-level-dot is-blocked">9</span>
+                <span class="m-level-dot is-blocked">10</span>
+                <span class="m-level-dot is-next">98</span>
+              </div>
+              <div class="x-btn x-btn--full">Ver malla <span aria-hidden="true">›</span></div>
+            </div>
+
+            <p class="m-section-note">La tabla responde “¿cómo me fue?”. La malla responde “¿qué me falta y qué puedo tomar?”.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Qué cambia respecto al boceto anterior.</strong> La tabla deja de ser solo un resumen: cada semestre aporta créditos, el avance se mide contra el total de la malla (302) y la pestaña Malla concentra el plan de estudios.
+        <ul>
+          <li>Promedio general ponderado por créditos.</li>
+          <li>Créditos cerrados y pendientes siempre visibles.</li>
+          <li>La malla no reemplaza la tabla: la complementa.</li>
+          <li>El nivel (N5, N6…) ayuda a ubicar cada semestre.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 MALLA ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">02</span><h2>La malla: qué está aprobado, en curso, bloqueado o reprobado</h2></div>
+    <p class="pv-section-sub">Cada ramo muestra su estado y sus créditos. Los prerrequisitos no se esconden: si un ramo está reprobado, el ramo que depende de él aparece bloqueado con el motivo.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">B</span> Malla por nivel</div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Malla</div>
+                <div class="x-appbar-sub">Psicología · 10 niveles · 302 créditos</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+              </div>
+            </div>
+
+            <div class="m-tabs">
+              <div class="m-tab">Semestres</div>
+              <div class="m-tab is-active">Malla</div>
+            </div>
+
+            <div class="x-card" style="display:flex; flex-direction:column; gap:7px;">
+              <div class="m-legend">
+                <span><i class="ok"></i>Aprobado</span>
+                <span><i class="current"></i>En curso</span>
+                <span><i class="avail"></i>Disponible</span>
+                <span><i class="fail"></i>Reprobado</span>
+                <span><i class="blocked"></i>Bloqueado</span>
+              </div>
+              <div class="m-warning">1 ramo reprobado bloquea 1 ramo del nivel 7. La malla lo marca automáticamente.</div>
+            </div>
+
+            <div class="m-level-card">
+              <div class="m-level-head">
+                <strong>Nivel 6</strong>
+                <span>31 créditos</span>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Técnicas de Intervención Grupal</div><div class="m-course-meta">FD · 5 créditos</div></div>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Psicología del Trabajo y las Organizaciones II</div><div class="m-course-meta">FD · 4 créditos</div></div>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Psicopatología de Adultos</div><div class="m-course-meta">FD · 4 créditos</div></div>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Psicología Educacional I</div><div class="m-course-meta">FD · 4 créditos</div></div>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+              <div class="m-course is-failed">
+                <div class="m-course-main"><div class="m-course-title">Fundamentos de Psicoterapia I</div><div class="m-course-meta">FD · 4 créditos · prerrequisito de Psicoterapia II</div></div>
+                <span class="x-badge x-badge--red">Reprobado</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Módulo I: Investigación</div><div class="m-course-meta">MI · 3 créditos</div></div>
+                <span class="x-badge x-badge--ok">En curso</span>
+              </div>
+            </div>
+
+            <div class="m-level-card">
+              <div class="m-level-head">
+                <strong>Nivel 7</strong>
+                <span>32 créditos</span>
+                <span class="x-badge">Próximo</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Desarrollo y Cambio Organizacional</div><div class="m-course-meta">FD · 4 créditos · disponible</div></div>
+                <span class="x-badge x-badge--ok">Disponible</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Selección de Personas</div><div class="m-course-meta">FD · 4 créditos · disponible</div></div>
+                <span class="x-badge x-badge--ok">Disponible</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Taller de Psicodiagnóstico y Evaluación</div><div class="m-course-meta">FD · 5 créditos · disponible</div></div>
+                <span class="x-badge x-badge--ok">Disponible</span>
+              </div>
+              <div class="m-course is-blocked">
+                <svg class="m-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                <div class="m-course-main"><div class="m-course-title">Fundamentos de Psicoterapia II</div><div class="m-course-meta">FD · 4 créditos</div></div>
+                <span class="x-badge">Bloqueado</span>
+              </div>
+              <div class="m-reason">Requiere aprobar Fundamentos de Psicoterapia I.</div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Electivo Disciplinar I</div><div class="m-course-meta">FD · 3 créditos · requiere 150 ECTS</div></div>
+                <span class="x-badge x-badge--warn">Elegir</span>
+              </div>
+              <div class="m-course">
+                <div class="m-course-main"><div class="m-course-title">Ética y Responsabilidad Social</div><div class="m-course-meta">FF · 3 créditos · disponible</div></div>
+                <span class="x-badge x-badge--ok">Disponible</span>
+              </div>
+            </div>
+
+            <div class="m-sport">
+              <div class="m-sport-head">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                Deportivo · nivel 98
+              </div>
+              <div class="m-sport-sub">DEPORTES I y DEPORTES II · 1 crédito cada uno · sin semestre fijo. Se pregunta al planificar.</div>
+            </div>
+
+            <p class="m-section-note">El estado “Disponible” significa que sus prerrequisitos ya están aprobados. “Bloqueado” significa que falta un prerrequisito.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Por qué la malla va aparte.</strong> La tabla de semestres cuenta lo que pasó; la malla cuenta lo que viene. Juntas forman el expediente completo.
+        <ul>
+          <li>Estados claros: aprobado, en curso, disponible, reprobado, bloqueado.</li>
+          <li>El ramo bloqueado explica qué prerrequisito falta.</li>
+          <li>Los electivos muestran su requisito de créditos.</li>
+          <li>Los deportivos viven en un nivel especial (98) y no ensucian la malla regular.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 PLANIFICADOR ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">03</span><h2>Agregar semestre: la malla arma la propuesta</h2></div>
+    <p class="pv-section-sub">Al crear un semestre, la app propone los ramos del nivel que corresponde. Si hay un reprobado que bloquea un ramo del nivel, lo incluye para retomarlo y bloquea el ramo dependiente. Todo se puede desmarcar; los bloqueados no.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">A</span> Con retomar el reprobado <span class="x-badge x-badge--red">Por defecto</span></div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Nuevo semestre</div>
+                <div class="x-appbar-sub">Nivel 7 · 2027/1 · 32 créditos</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+              </div>
+            </div>
+
+            <div class="m-plan-summary">
+              <span><strong>Nivel 7:</strong> 6 disponibles · 1 bloqueado · 1 electivo.</span>
+              <span>Se suma <strong>1 reprobado</strong> para retomar.</span>
+            </div>
+
+            <div class="x-card" style="padding-bottom:4px;">
+              <div class="m-plan">
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Desarrollo y Cambio Organizacional</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Selección de Personas</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Taller de Psicodiagnóstico y Evaluación</div><div class="m-plan-meta">FD · 5 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Psicología Educacional II</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Intervención Comunitaria</div><div class="m-plan-meta">FD · 5 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Ética y Responsabilidad Social</div><div class="m-plan-meta">FF · 3 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row is-failed">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main">
+                    <div class="m-plan-title">Fundamentos de Psicoterapia I · retomar</div>
+                    <div class="m-plan-meta">FD · 4 créditos · reprobado en 2026/2</div>
+                    <div class="m-plan-note">Lo necesitas para tomar Fundamentos de Psicoterapia II.</div>
+                  </div>
+                  <span class="x-badge x-badge--red">Reprobado</span>
+                </div>
+                <div class="m-plan-row is-blocked">
+                  <span class="m-check is-disabled"></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Fundamentos de Psicoterapia II</div><div class="m-plan-meta">FD · 4 créditos · requiere Fundamentos I</div></div>
+                  <span class="x-badge">Bloqueado</span>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check"></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Electivo Disciplinar I</div><div class="m-plan-meta">FD · 3 créditos · requiere 150 ECTS</div></div>
+                  <span class="x-badge x-badge--warn">Elegir</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="m-sport">
+              <div class="m-sport-head">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                Deportivo · opcional
+              </div>
+              <div class="m-sport-sub">Tienes DEPORTES I y DEPORTES II pendientes. ¿Quieres incluir uno este semestre?</div>
+              <div class="m-sport-options">
+                <span class="m-chip is-active">DEPORTES I</span>
+                <span class="m-chip">DEPORTES II</span>
+                <span class="m-chip">Ahora no</span>
+              </div>
+            </div>
+
+            <div class="m-plan-foot">
+              <div class="m-plan-total"><span>7 ramos · 29 créditos</span><span>Nivel 7</span></div>
+              <div class="m-btn m-btn--primary m-btn--full">Crear semestre</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">B</span> Sin retomar el reprobado</div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Nuevo semestre</div>
+                <div class="x-appbar-sub">Nivel 7 · 2027/1 · 32 créditos</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+              </div>
+            </div>
+
+            <div class="m-plan-summary">
+              <span><strong>6 ramos seleccionados</strong> · 25 créditos.</span>
+              <span>El reprobado quedó fuera; el dependiente sigue bloqueado.</span>
+            </div>
+
+            <div class="x-card" style="padding-bottom:4px;">
+              <div class="m-plan">
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Desarrollo y Cambio Organizacional</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Selección de Personas</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Taller de Psicodiagnóstico y Evaluación</div><div class="m-plan-meta">FD · 5 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Psicología Educacional II</div><div class="m-plan-meta">FD · 4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Intervención Comunitaria</div><div class="m-plan-meta">FD · 5 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Ética y Responsabilidad Social</div><div class="m-plan-meta">FF · 3 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row is-failed">
+                  <span class="m-check"></span>
+                  <div class="m-plan-main">
+                    <div class="m-plan-title">Fundamentos de Psicoterapia I · no retomar</div>
+                    <div class="m-plan-meta">FD · 4 créditos · reprobado en 2026/2</div>
+                  </div>
+                  <span class="x-badge x-badge--red">Reprobado</span>
+                </div>
+                <div class="m-plan-row is-blocked">
+                  <span class="m-check is-disabled"></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Fundamentos de Psicoterapia II</div><div class="m-plan-meta">FD · 4 créditos · requiere Fundamentos I</div></div>
+                  <span class="x-badge">Bloqueado</span>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check"></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Electivo Disciplinar I</div><div class="m-plan-meta">FD · 3 créditos · requiere 150 ECTS</div></div>
+                  <span class="x-badge x-badge--warn">Elegir</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="m-warning">Si no retomas Fundamentos de Psicoterapia I, no podrás tomar Fundamentos de Psicoterapia II este semestre. La malla mantiene el bloqueo.</div>
+
+            <div class="m-sport">
+              <div class="m-sport-head">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                Deportivo · opcional
+              </div>
+              <div class="m-sport-sub">Tienes DEPORTES I y DEPORTES II pendientes. ¿Quieres incluir uno este semestre?</div>
+              <div class="m-sport-options">
+                <span class="m-chip">DEPORTES I</span>
+                <span class="m-chip">DEPORTES II</span>
+                <span class="m-chip is-active">Ahora no</span>
+              </div>
+            </div>
+
+            <div class="m-plan-foot">
+              <div class="m-plan-total"><span>6 ramos · 25 créditos</span><span>Nivel 7</span></div>
+              <div class="m-btn m-btn--primary m-btn--full">Crear semestre</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>La decisión es tuya.</strong> Por defecto, el reprobado se marca para retomarlo y el ramo dependiente queda bloqueado. Si lo desmarcas, el ramo dependiente sigue bloqueado y el resumen baja los créditos. Los ramos disponibles se pueden desmarcar sin drama; los bloqueados no se pueden seleccionar.
+        <ul>
+          <li>La propuesta se arma con el nivel de la malla, no con el número del semestre.</li>
+          <li>“Reprobado” se incluye solo si bloquea algo del nivel siguiente.</li>
+          <li>El deportivo se pregunta al final, sin bloquear.</li>
+          <li>El electivo queda pendiente de elegir antes de crear.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 04 IMPORTAR MALLA ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">04</span><h2>Importar la malla de cualquier carrera</h2></div>
+    <p class="pv-section-sub">La malla no está escrita para Psicología: se importa o se edita. La app detecta niveles, ramos, tipos, créditos y prerrequisitos; si algo no calza, se corrige antes de guardar.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">C</span> Importar y revisar</div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Malla</div>
+                <div class="x-appbar-sub">Importar plan de estudios</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 21h14"></path></svg>
+              </div>
+            </div>
+
+            <div class="x-card" style="display:flex; align-items:center; gap:9px;">
+              <div class="x-avatar" style="width:34px;height:34px;">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              </div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:0.7rem;font-weight:700;">Psicología</div>
+                <div style="font-size:0.56rem;color:var(--text-muted);">Universidad de Talca · 302 créditos</div>
+              </div>
+              <span class="x-badge">Editar</span>
+            </div>
+
+            <div class="m-import">
+              <div class="m-import-title"><span>Pegar malla</span><span class="x-badge">Texto o tabla</span></div>
+              <textarea spellcheck="false">Nivel  Asignatura  Tipo  Prerrequisito  Duración  Horas  Créditos
+1  Historia de la Psicología  FD  —  Anual  6  8.0
+1  Neurobiología Aplicada  FB  —  Anual  8  10.0
+2  Procesos Cognitivos I  FD  Filosofía y Psicología  Semestral  6  4.0
+3  Psicología de la Personalidad I  FD  Psicología del Desarrollo  Semestral  6  4.0</textarea>
+              <div class="m-import-preview">
+                <div class="m-import-title"><span>Malla detectada</span><span class="x-badge x-badge--ok">Lista</span></div>
+                <div class="m-import-meta">10 niveles · 69 ramos · 302 créditos · 2 deportivos</div>
+                <div class="m-import-table">
+                  <div class="m-import-tr m-th"><span>Niv.</span><span>Asignatura</span><span>Créd.</span><span>Prerreq.</span></div>
+                  <div class="m-import-tr"><span>1</span><span>Historia de la Psicología</span><span>8.0</span><span>—</span></div>
+                  <div class="m-import-tr"><span>2</span><span>Procesos Cognitivos I</span><span>4.0</span><span>Filosofía</span></div>
+                  <div class="m-import-tr"><span>7</span><span>Electivo Disciplinar I</span><span>3.0</span><span>150 ECTS</span></div>
+                </div>
+                <div class="m-import-warn">Revisar: 1 electivo sin nombre y 2 prerrequisitos por créditos. Se pueden editar antes de guardar.</div>
+              </div>
+              <div class="m-btn m-btn--primary m-btn--full">Guardar malla</div>
+              <div class="m-btn m-btn--full">Editar manualmente</div>
+            </div>
+
+            <p class="m-section-note">Si tu carrera no usa créditos ECTS, se puede cambiar la escala. Lo importante es que cada ramo tenga nivel, créditos y prerrequisitos.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Pensado para cualquiera.</strong> La malla no viene fija en el código: es un dato de la cuenta. Cualquier estudiante puede pegar la suya, corregirla y usarla para planificar.
+        <ul>
+          <li>Detección de niveles, tipos y créditos.</li>
+          <li>Prerrequisitos por ramo y por créditos (150, 210, 270).</li>
+          <li>Deportivos y electivos como casos especiales.</li>
+          <li>Edición manual si el texto viene desordenado.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 DESKTOP ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">05</span><h2>Escritorio · malla y próximo semestre en paralelo</h2></div>
+    <p class="pv-section-sub">La malla se escanea mejor como tabla de niveles, y el planificador vive al lado: qué ramos se sugieren, cuáles están bloqueados y cuántos créditos suman.</p>
+
+    <div class="pv-desktop-wrap">
+      <div class="pv-desktop">
+        <div class="pv-windowbar"><span></span><span></span><span></span><em>notas-utalca · expediente · malla</em></div>
+        <div class="x-desktop">
+          <aside class="x-desk-side">
+            <div class="x-desk-brand"><span class="x-desk-logo">UT</span> Notas Utalca</div>
+            <nav>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg> Inicio</div>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"></path><path d="M4 19h16"></path><path d="M8 15l3-4 3 2 4-6"></path></svg> Promedios</div>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> Asistencias</div>
+              <div class="x-desk-nav is-active"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg> Expediente</div>
+            </nav>
+            <div class="x-desk-side-foot">Mi Cuenta y respaldo</div>
+          </aside>
+
+          <div class="x-desk-main">
+            <div class="x-desk-head">
+              <div>
+                <div class="x-eyebrow">Carrera</div>
+                <h3>Expediente académico</h3>
+                <p>Psicología · Universidad de Talca · 302 créditos</p>
+              </div>
+              <div class="x-btn">Editar malla</div>
+            </div>
+
+            <div class="m-tabs" style="max-width:280px;">
+              <div class="m-tab">Semestres</div>
+              <div class="m-tab is-active">Malla</div>
+            </div>
+
+            <div class="x-hero">
+              <div class="x-hero-copy">
+                <div class="x-hero-label">Promedio general de la carrera</div>
+                <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                <div class="x-hero-sub">Ponderado por créditos · 72 de 302 créditos · 21 de 69 ramos</div>
+              </div>
+              <div class="x-ring" style="background: conic-gradient(var(--red) 0 24%, var(--surface-muted) 24% 100%);">
+                <div class="x-ring-copy"><strong>24%</strong><span>avance</span></div>
+              </div>
+            </div>
+
+            <div class="m-desk-grid">
+              <div class="x-card m-desk-level-table">
+                <div class="x-card-head"><span class="x-title">Niveles</span><span>302 créditos</span></div>
+                <div class="m-table">
+                  <div class="m-tr m-th"><span>Nivel</span><span>Ramos</span><span>Créd.</span><span>Aprob.</span><span>Estado</span></div>
+                  <div class="m-tr"><span class="m-name">1</span><span>8</span><span class="m-num">45</span><span>8</span><span><span class="x-badge x-badge--ok">Completo</span></span></div>
+                  <div class="m-tr"><span class="m-name">2</span><span>4</span><span class="m-num">15</span><span>4</span><span><span class="x-badge x-badge--ok">Completo</span></span></div>
+                  <div class="m-tr"><span class="m-name">3</span><span>8</span><span class="m-num">30</span><span>8</span><span><span class="x-badge x-badge--ok">Completo</span></span></div>
+                  <div class="m-tr"><span class="m-name">4</span><span>7</span><span class="m-num">27</span><span>7</span><span><span class="x-badge x-badge--ok">Completo</span></span></div>
+                  <div class="m-tr"><span class="m-name">5</span><span>8</span><span class="m-num">30</span><span>8</span><span><span class="x-badge x-badge--ok">Completo</span></span></div>
+                  <div class="m-tr is-current"><span class="m-name">6</span><span>8</span><span class="m-num">31</span><span>6</span><span><span class="x-badge x-badge--ok">En curso</span></span></div>
+                  <div class="m-tr"><span class="m-name">7</span><span>8</span><span class="m-num">32</span><span>0</span><span><span class="x-badge">Próximo</span></span></div>
+                  <div class="m-tr"><span class="m-name">8</span><span>8</span><span class="m-num">30</span><span>0</span><span><span class="x-badge">Pendiente</span></span></div>
+                  <div class="m-tr"><span class="m-name">9</span><span>6</span><span class="m-num">30</span><span>0</span><span><span class="x-badge">Pendiente</span></span></div>
+                  <div class="m-tr"><span class="m-name">10</span><span>2</span><span class="m-num">30</span><span>0</span><span><span class="x-badge">Pendiente</span></span></div>
+                  <div class="m-tr"><span class="m-name">98</span><span>2</span><span class="m-num">2</span><span>0</span><span><span class="x-badge x-badge--warn">Deportivo</span></span></div>
+                </div>
+              </div>
+
+              <div class="m-side-plan">
+                <div class="m-side-plan-head">
+                  <div>
+                    <strong>Próximo semestre · Nivel 7</strong>
+                    <span>2027/1 · 32 créditos en la malla</span>
+                  </div>
+                  <span class="x-badge x-badge--red">Sugerido</span>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Desarrollo y Cambio Organizacional</div><div class="m-plan-meta">4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Selección de Personas</div><div class="m-plan-meta">4 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-row">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Taller de Psicodiagnóstico y Evaluación</div><div class="m-plan-meta">5 créditos · disponible</div></div>
+                </div>
+                <div class="m-plan-meta" style="margin:-2px 0 4px 28px; font-size:0.5rem; color:var(--text-muted);">+ 3 ramos disponibles más</div>
+                <div class="m-plan-row is-failed">
+                  <span class="m-check is-on"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"></path></svg></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Fundamentos de Psicoterapia I · retomar</div><div class="m-plan-meta">4 créditos · reprobado</div></div>
+                  <span class="x-badge x-badge--red">Reprobado</span>
+                </div>
+                <div class="m-plan-row is-blocked">
+                  <span class="m-check is-disabled"></span>
+                  <div class="m-plan-main"><div class="m-plan-title">Fundamentos de Psicoterapia II</div><div class="m-plan-meta">4 créditos · bloqueado</div></div>
+                  <span class="x-badge">Bloqueado</span>
+                </div>
+                <div class="m-sport">
+                  <div class="m-sport-head"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg> Deportivo opcional</div>
+                  <div class="m-sport-options"><span class="m-chip is-active">DEPORTES I</span><span class="m-chip">DEPORTES II</span><span class="m-chip">Ahora no</span></div>
+                </div>
+                <div class="m-plan-total"><span>7 ramos · 29 créditos</span><span>Nivel 7</span></div>
+                <div class="m-btn m-btn--primary m-btn--full" style="min-height:36px;">Planificar semestre</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 REGLAS ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">06</span><h2>Reglas que resuelven el armado</h2></div>
+    <p class="pv-section-sub">Estas son las decisiones que hay que dejar claras antes de implementar. El boceto las muestra todas juntas para que elijas.</p>
+
+    <div class="x-calc-grid">
+      <div class="x-calc is-pick">
+        <h4>Nivel de la malla, no del calendario</h4>
+        El próximo semestre se arma con el siguiente nivel pendiente de la malla. Si el alumno va atrasado o adelantado, manda la malla y los prerrequisitos, no el año.
+      </div>
+      <div class="x-calc">
+        <h4>Reprobado que bloquea</h4>
+        Si un ramo reprobado es prerrequisito de otro del nivel siguiente, se sugiere retomarlo y se bloquea el dependiente. Se puede desmarcar el retomar; el bloqueo se mantiene.
+      </div>
+      <div class="x-calc">
+        <h4>Créditos y electivos</h4>
+        Los electivos y módulos con “150/210/270 ECTS” se habilitan solo si el alumno llega al umbral. Si no, quedan bloqueados con el faltante.
+      </div>
+      <div class="x-calc">
+        <h4>Deportivo sin fecha</h4>
+        DEPORTES I y II viven en el nivel 98. Si queda alguno pendiente, se pregunta al final del planificador; si ya están ambos, no se muestra.
+      </div>
+      <div class="x-calc">
+        <h4>Malla de cualquier carrera</h4>
+        La malla se importa o se edita por cuenta. No está hardcodeada: niveles, ramos, créditos y prerrequisitos son datos.
+      </div>
+      <div class="x-calc">
+        <h4>Promedio y avance</h4>
+        El promedio general se pondera por créditos cerrados. El avance usa los créditos de la malla (72 / 302). Los ramos en curso no entran al promedio.
+      </div>
+    </div>
+
+    <div class="pv-recommend" style="margin-top:16px;">
+      <strong>Mi recomendación:</strong> tabla A + pestaña Malla + planificador asistido. La tabla responde cómo te fue; la malla responde qué puedes tomar; el planificador arma el próximo semestre sin obligarte a memorizar prerrequisitos. El deportivo se pregunta al final y nunca bloquea. El electivo se puede dejar como “por definir” y elegir después.
+    </div>
+    <div class="pv-footer-note">Bocetos visuales · no aplicados a la app todavía. Confirma: ¿el próximo semestre debe seguir el nivel de la malla o el calendario? ¿El reprobado se marca por defecto para retomar? ¿Los electivos se pueden dejar “por definir”? ¿La malla se importa por texto o también con PDF?</div>
+  </section>
+
+</main>
+
+<script>
+  const themeBtn = document.getElementById('pv-theme');
+  const root = document.documentElement;
+  function syncThemeLabel() {
+    if (!themeBtn) return;
+    themeBtn.textContent = root.dataset.theme === 'dark' ? 'Tema claro' : 'Tema oscuro';
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      syncThemeLabel();
+    });
+    syncThemeLabel();
+  }
+</script>
+</body>
+</html>
