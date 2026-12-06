@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '57';
+const APP_VERSION = '58';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1042,6 +1042,202 @@ const UtalcaParser = {
     };
   },
 
+  historyMatchKey(value) {
+    return String(value || '')
+      .replace(/^\(talca\)\s*/i, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  },
+
+  historySemesterFromCourse(course) {
+    const dates = [];
+    const pushDate = (value) => {
+      const text = String(value || '').trim();
+      if (!text) return;
+      const iso = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : dmyToIso(text);
+      if (iso) dates.push(iso);
+    };
+    (course.units || []).forEach((unit) => {
+      (unit.evals || []).forEach((ev) => {
+        pushDate(ev.date);
+        (ev.subEvals || []).forEach((sub) => pushDate(sub.date));
+      });
+    });
+    if (course.acumOpcional) pushDate(course.acumOpcional.date);
+    dates.sort();
+    const latest = dates[dates.length - 1];
+    if (!latest) return null;
+    const year = parseInt(latest.slice(0, 4), 10);
+    const month = parseInt(latest.slice(5, 7), 10);
+    const sem = month >= 8 ? 2 : 1;
+    return {
+      name: `${year}/${sem}`,
+      startDate: sem === 1 ? `${year}-03-01` : `${year}-08-01`,
+      endDate: sem === 1 ? `${year}-07-31` : `${year}-12-31`
+    };
+  },
+
+  courseFromSummary(record) {
+    const hasGrade = record.grade !== null && record.grade !== undefined;
+    return {
+      id: uid(),
+      name: record.name,
+      code: record.code || '',
+      section: record.section || '',
+      teacher: '',
+      period: record.period,
+      passMark: 3.95,
+      units: [
+        {
+          id: uid(),
+          name: 'Nota final',
+          weight: 100,
+          exigible: true,
+          evals: [
+            {
+              id: uid(),
+              name: 'Nota final del curso',
+              date: '',
+              weight: 100,
+              grade: hasGrade ? record.grade : null
+            }
+          ]
+        }
+      ],
+      acumOpcional: { enabled: false, weight: 30, grade: null, date: '' },
+      attendance: { enabled: false, minPct: 80, attended: 0, held: 0, totalEstimated: null },
+      officialFinalGrade: hasGrade ? record.grade : null,
+      officialUpdatedAt: ''
+    };
+  },
+
+  parseCourseSummary(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/);
+    const records = [];
+    const seen = new Set();
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = lines[i].match(/(\d{4})-([12])\s+(.+)$/);
+      if (!match) continue;
+      const period = `${match[1]}/${match[2]}`;
+      const rest = match[3];
+      let name = '';
+      let code = '';
+      if (rest.includes('\t')) {
+        const parts = rest
+          .split('\t')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        name = parts[0] || '';
+        if (parts[1] && /^[A-Z0-9-]{4,}$/i.test(parts[1])) code = parts[1];
+      }
+      let section = '';
+      let grade = null;
+      for (let j = i + 1; j < Math.min(i + 6, lines.length); j += 1) {
+        const nextRaw = lines[j].trim();
+        if (/(\d{4})-([12])\s+/.test(nextRaw)) break;
+        if (!code && /^[A-Z0-9-]{4,}$/i.test(nextRaw)) {
+          code = nextRaw;
+          continue;
+        }
+        const meta = nextRaw
+          .replace(/\t+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .match(/^([A-Z])\s+(Semestral|Anual)\s+([\d.,]+|-)\s+(\d+)$/i);
+        if (meta) {
+          section = meta[1].toUpperCase();
+          grade = meta[3] === '-' ? null : parseFloat(meta[3].replace(',', '.'));
+          break;
+        }
+      }
+      if (!name) {
+        name = rest.replace(/\t+/g, ' ').trim();
+      }
+      if (code) {
+        const codeIndex = name.indexOf(code);
+        if (codeIndex > 0) name = name.slice(0, codeIndex).trim();
+      }
+      name = name.replace(/^["']+/, '').replace(/\s+/g, ' ').trim();
+      if (!name) continue;
+      const key = `${period}|${code || name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push({ period, name, code, section, grade });
+    }
+    return records;
+  },
+
+  parseHistory(rawText) {
+    const text = String(rawText || '');
+    const summary = this.parseCourseSummary(text);
+    const details = this.parseMany(text);
+    const byCode = new Map();
+    const byName = new Map();
+    summary.forEach((record) => {
+      if (record.code) {
+        const key = record.code.toUpperCase();
+        if (!byCode.has(key)) byCode.set(key, []);
+        byCode.get(key).push(record);
+      }
+      const nameKey = this.historyMatchKey(record.name);
+      if (!byName.has(nameKey)) byName.set(nameKey, []);
+      byName.get(nameKey).push(record);
+    });
+
+    const groups = new Map();
+    const used = new Set();
+    const addCourse = (period, course) => {
+      if (!period) return;
+      if (!groups.has(period)) groups.set(period, []);
+      groups.get(period).push(course);
+    };
+
+    details.forEach((course) => {
+      const code = String(course.code || '').toUpperCase();
+      const candidates =
+        (code && byCode.get(code)) || byName.get(this.historyMatchKey(course.name)) || [];
+      const inferred = this.historySemesterFromCourse(course);
+      const record =
+        candidates.find((item) => inferred && item.period === inferred.name) ||
+        candidates[0] ||
+        null;
+      const period = record ? record.period : inferred ? inferred.name : '';
+      if (!period) return;
+      if (record) {
+        used.add(record);
+        course.code = course.code || record.code;
+        course.section = course.section || record.section;
+        if (record.grade !== null && record.grade !== undefined) {
+          course.officialFinalGrade = record.grade;
+          course.officialUpdatedAt = '';
+        }
+      }
+      course.period = period;
+      addCourse(period, course);
+    });
+
+    summary.forEach((record) => {
+      if (used.has(record)) return;
+      addCourse(record.period, this.courseFromSummary(record));
+    });
+
+    return Array.from(groups.entries())
+      .map(([name, courses]) => {
+        const [yearText, semText] = name.split('/');
+        const year = parseInt(yearText, 10);
+        const sem = parseInt(semText, 10) || 1;
+        return {
+          name,
+          startDate: sem === 1 ? `${year}-03-01` : `${year}-08-01`,
+          endDate: sem === 1 ? `${year}-07-31` : `${year}-12-31`,
+          courses
+        };
+      })
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+  },
+
   parseMany(rawText) {
     const lines = String(rawText || '').split(/\r?\n/);
     const blocks = [];
@@ -1817,6 +2013,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let semesterImportTargetId = null;
   let semesterImportCourses = [];
   let semesterImportText = '';
+  let semesterBatchMode = false;
+  let semesterBatchGroups = [];
+  let semesterBatchText = '';
   const attendanceConfigOpen = {};
   const attendanceHistoryOpen = {};
   const openSubnotes = new Set();
@@ -2480,21 +2679,26 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return moving.length;
   }
 
+  function addCoursesToCourseList(targetCourses, courses) {
+    const target = Array.isArray(targetCourses) ? targetCourses : [];
+    let added = 0;
+    let skipped = 0;
+    (Array.isArray(courses) ? courses : []).forEach((course) => {
+      if (findCourseForSync(target, course)) {
+        skipped += 1;
+        return;
+      }
+      target.push(normalizeCourseShape(course));
+      added += 1;
+    });
+    return { added, skipped };
+  }
+
   function addCoursesToSemesterArchive(semesterId, courses) {
     const target = state.semesterArchives.find((semester) => semester.id === semesterId);
     if (!target) return { added: 0, skipped: 0 };
     target.courses = Array.isArray(target.courses) ? target.courses : [];
-    let added = 0;
-    let skipped = 0;
-    (Array.isArray(courses) ? courses : []).forEach((course) => {
-      if (findCourseForSync(target.courses, course)) {
-        skipped += 1;
-        return;
-      }
-      target.courses.push(normalizeCourseShape(course));
-      added += 1;
-    });
-    return { added, skipped };
+    return addCoursesToCourseList(target.courses, courses);
   }
 
   function updateSemesterMeta(id, meta) {
@@ -3137,6 +3341,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       semesterImportTargetId = null;
       semesterImportCourses = [];
       semesterImportText = '';
+      semesterBatchMode = false;
+      semesterBatchGroups = [];
+      semesterBatchText = '';
     }
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
@@ -3547,12 +3754,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       backupSavedAt && !Number.isNaN(new Date(backupSavedAt).getTime())
         ? new Date(backupSavedAt).toLocaleString('es-CL')
         : '';
+    const todaySemester = semesters.find((semester) => semester.name === currentMeta.name);
+    const viewingOtherSemester = Boolean(
+      todaySemester && state.semester && state.semester.name !== todaySemester.name
+    );
 
     const renderCard = (semester) => {
         const inRange = semesterContainsDate(semester, today);
         const courseCount = semester.courses.length;
         const badges = [
-          semester.active ? '<span class="badge badge-red">Actual</span>' : '',
+          semester.active ? '<span class="badge badge-red">Abierto</span>' : '',
           inRange ? '<span class="badge badge-ok">En curso</span>' : '',
           !semester.active && !inRange ? '<span class="badge badge-neutral">Archivado</span>' : ''
         ].join('');
@@ -3592,7 +3803,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           </div>`;
       };
     const activeSemester = semesters.find((semester) => semester.active);
-    const archivedSemesters = semesters.filter((semester) => !semester.active);
+    const archivedSemesters = semesters
+      .filter((semester) => !semester.active)
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
     const activeCard = activeSemester ? renderCard(activeSemester) : '';
     const archivedCards = archivedSemesters.map(renderCard).join('');
 
@@ -3602,7 +3815,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       </div>
 
       <h2 class="section-nav-title">Semestres anteriores</h2>
-      <p class="section-nav-sub">El semestre actual se abre solo según la fecha. Los anteriores quedan guardados aquí para consultarlos o cargar sus ramos cuando los necesites.</p>
+      <p class="section-nav-sub">El semestre de hoy se abre solo. Si abres uno anterior queda como semestre abierto hasta que recargues; los demás quedan guardados aquí.</p>
+
+      ${
+        viewingOtherSemester
+          ? `<div class="semester-today-note">
+              <span>Estás viendo <strong>${escapeHtml(state.semester.name)}</strong>. El semestre de hoy es <strong>${escapeHtml(currentMeta.name)}</strong>.</span>
+              <button type="button" class="btn btn-sm" data-action="activate-semester" data-semester-id="${todaySemester.id}">Abrir ${escapeHtml(currentMeta.name)}</button>
+            </div>`
+          : ''
+      }
 
       ${
         formOpen
@@ -3692,6 +3914,28 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       }
 
       ${
+        semesterBatchMode
+          ? `<div class="semester-form">
+              <div class="semester-form-head">
+                <h3>Agregar semestres desde el historial</h3>
+                <button type="button" class="semester-form-close" data-action="cancel-semester-batch" aria-label="Cerrar">×</button>
+              </div>
+              <p class="semester-form-hint">Pega el resumen y el detalle de evaluaciones. La app detecta el período de cada ramo, por ejemplo 2025-1 y 2024-2, y crea los semestres 2025/1 y 2024/2.</p>
+              <textarea id="semester-batch-textarea" class="paste-textarea" placeholder="Pega aquí el historial completo con los períodos y las evaluaciones...">${escapeHtml(semesterBatchText)}</textarea>
+              <div id="semester-batch-preview" class="semester-import-preview"></div>
+              <div class="semester-form-actions">
+                <button type="button" class="btn btn-sm btn-red" data-action="save-semester-batch" ${semesterBatchGroups.length === 0 ? 'disabled' : ''}>${
+                  semesterBatchGroups.length > 0
+                    ? `Agregar ${semesterBatchGroups.length} semestre${semesterBatchGroups.length === 1 ? '' : 's'}`
+                    : 'Agregar semestres'
+                }</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-semester-batch">Cancelar</button>
+              </div>
+            </div>`
+          : ''
+      }
+
+      ${
         recoverableBackup.length > 0
           ? `<div class="semester-recover">
               <div class="semester-recover-copy">
@@ -3718,7 +3962,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           : ''
       }
 
-      <h3 class="semester-group-title">Semestre actual</h3>
+      <h3 class="semester-group-title">Semestre abierto</h3>
       <div class="semester-list">${activeCard}</div>
 
       <h3 class="semester-group-title">Semestres anteriores</h3>
@@ -3729,6 +3973,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       }
 
       <div class="semester-tools">
+        <button type="button" class="btn btn-sm btn-red" data-action="open-semester-batch">Agregar semestres</button>
         <button type="button" class="btn btn-sm" data-action="open-semester-form">Nuevo semestre</button>
         ${suggestedMissing ? `<button type="button" class="btn btn-sm" data-action="create-missing-semester" data-name="${escapeHtml(suggestedMissing.name)}" data-start="${suggestedMissing.startDate}" data-end="${suggestedMissing.endDate}">Crear ${escapeHtml(suggestedMissing.name)}</button>` : ''}
         <button type="button" class="btn btn-sm" data-action="split-semester-courses">Separar ramos por fecha</button>
@@ -6440,6 +6685,57 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     `;
   }
 
+  function updateSemesterBatchPreview(rawText) {
+    semesterBatchText = rawText;
+    const previewEl = document.getElementById('semester-batch-preview');
+    const saveBtn = document.querySelector('[data-action="save-semester-batch"]');
+    const groups = UtalcaParser.parseHistory(rawText);
+    semesterBatchGroups = groups;
+
+    if (saveBtn) {
+      saveBtn.disabled = groups.length === 0;
+      saveBtn.textContent =
+        groups.length > 0
+          ? `Agregar ${groups.length} semestre${groups.length === 1 ? '' : 's'}`
+          : 'Agregar semestres';
+    }
+
+    if (!previewEl) return;
+    if (groups.length === 0) {
+      previewEl.innerHTML = String(rawText || '').trim()
+        ? '<p class="semester-batch-empty">No se detectaron períodos. Revisa que el texto incluya filas como 2025-1 y el detalle de evaluaciones.</p>'
+        : '';
+      return;
+    }
+
+    const existingNames = new Set(allSemesters().map((semester) => semester.name));
+    const totalCourses = groups.reduce((n, group) => n + group.courses.length, 0);
+    const rows = groups
+      .map((group) => {
+        const detailCount = group.courses.filter((course) =>
+          course.units.some((unit) => unit.evals.some((ev) => ev.date))
+        ).length;
+        const officialCount = group.courses.filter(
+          (course) =>
+            course.officialFinalGrade !== null && course.officialFinalGrade !== undefined
+        ).length;
+        const exists = existingNames.has(group.name);
+        return `<li>
+          <strong>${escapeHtml(group.name)}</strong>
+          <span>${group.courses.length} ramo${group.courses.length === 1 ? '' : 's'} · ${detailCount} con detalle · ${officialCount} nota${officialCount === 1 ? '' : 's'} oficial${officialCount === 1 ? '' : 'es'}${exists ? ' · ya existe, se completará' : ''}</span>
+        </li>`;
+      })
+      .join('');
+
+    previewEl.innerHTML = `
+      <div class="semester-import-summary">
+        <strong>${groups.length} semestre${groups.length === 1 ? '' : 's'} detectado${groups.length === 1 ? '' : 's'}</strong>
+        <span>${totalCourses} ramo${totalCourses === 1 ? '' : 's'} en total</span>
+      </div>
+      <ul class="semester-import-list">${rows}</ul>
+    `;
+  }
+
   /**
    * Mejora la nitidez y resolución de pantallazos pequeños antes de pasarlos a Tesseract OCR
    */
@@ -6867,6 +7163,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       if (t.id === 'semester-import-textarea') {
         updateSemesterImportPreview(t.value);
+        return;
+      }
+
+      if (t.id === 'semester-batch-textarea') {
+        updateSemesterBatchPreview(t.value);
         return;
       }
 
@@ -8020,6 +8321,9 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterImportTargetId = null;
           semesterImportCourses = [];
           semesterImportText = '';
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
           renderAll();
           break;
 
@@ -8037,6 +8341,9 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterImportTargetId = null;
           semesterImportCourses = [];
           semesterImportText = '';
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
           renderAll();
           break;
         }
@@ -8231,6 +8538,9 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterImportTargetId = null;
           semesterImportCourses = [];
           semesterImportText = '';
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
           renderAll();
           break;
 
@@ -8249,6 +8559,9 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           semesterFormMode = null;
           semesterFormDraft = null;
           semesterMoveMode = false;
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
           renderAll();
           break;
         }
@@ -8288,6 +8601,157 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           saveState();
           renderAll();
           showCloudBanner(summary, 'ok', 6000);
+          break;
+        }
+
+        case 'open-semester-batch':
+          semesterBatchMode = true;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
+          semesterFormMode = null;
+          semesterFormDraft = null;
+          semesterMoveMode = false;
+          semesterImportTargetId = null;
+          semesterImportCourses = [];
+          semesterImportText = '';
+          renderAll();
+          break;
+
+        case 'cancel-semester-batch':
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
+          renderAll();
+          break;
+
+        case 'save-semester-batch': {
+          const groups = semesterBatchGroups.filter(
+            (group) => Array.isArray(group.courses) && group.courses.length > 0
+          );
+          if (groups.length === 0) {
+            showCloudBanner('Pega el historial antes de agregar semestres.', 'warn');
+            break;
+          }
+          const results = [];
+          groups.forEach((group) => {
+            const courseKey = (course) =>
+              String(course.code || '').toUpperCase() ||
+              normalizeMatchKey(course.name);
+            const groupKeys = new Set(group.courses.map(courseKey));
+            const overlapThreshold = Math.max(1, Math.ceil(group.courses.length * 0.7));
+            const samePeriodCandidate = allSemesters()
+              .filter(
+                (semester) =>
+                  semester.name !== group.name &&
+                  semester.startDate === group.startDate &&
+                  semester.endDate === group.endDate &&
+                  Array.isArray(semester.courses)
+              )
+              .map((semester) => ({
+                semester,
+                overlap: semester.courses.filter((course) =>
+                  groupKeys.has(courseKey(course))
+                ).length
+              }))
+              .sort((a, b) => b.overlap - a.overlap)[0];
+            let renamedFrom = '';
+            if (
+              samePeriodCandidate &&
+              samePeriodCandidate.overlap >= overlapThreshold
+            ) {
+              renamedFrom = samePeriodCandidate.semester.name;
+              updateSemesterMeta(samePeriodCandidate.semester.id, {
+                name: group.name,
+                startDate: group.startDate,
+                endDate: group.endDate
+              });
+            }
+
+            const existing = allSemesters().find(
+              (semester) => semester.name === group.name
+            );
+            if (existing) {
+              const result = existing.active
+                ? addCoursesToCourseList(state.courses, group.courses)
+                : addCoursesToSemesterArchive(existing.id, group.courses);
+              results.push({ name: group.name, ...result, existed: true, renamedFrom });
+              return;
+            }
+            const courses = normalizeCourses(group.courses);
+            state.semesterArchives.unshift({
+              id: uid(),
+              name: group.name,
+              startDate: group.startDate,
+              endDate: group.endDate,
+              courses
+            });
+            results.push({
+              name: group.name,
+              added: courses.length,
+              skipped: 0,
+              existed: false,
+              renamedFrom
+            });
+          });
+
+          const addedTotal = results.reduce((total, item) => total + item.added, 0);
+          const skippedTotal = results.reduce((total, item) => total + item.skipped, 0);
+          const renamedTotal = results.filter((item) => item.renamedFrom).length;
+          if (addedTotal === 0 && renamedTotal === 0) {
+            showCloudBanner('Esos semestres ya tenían todos sus ramos.', 'warn');
+            break;
+          }
+
+          const importedCodes = new Set(
+            groups.flatMap((group) =>
+              group.courses
+                .map((course) => String(course.code || '').toUpperCase())
+                .filter(Boolean)
+            )
+          );
+          const repeated = allSemesters()
+            .filter(
+              (semester) =>
+                !groups.some((group) => group.name === semester.name) &&
+                Array.isArray(semester.courses) &&
+                semester.courses.some((course) =>
+                  importedCodes.has(String(course.code || '').toUpperCase())
+                )
+            )
+            .map((semester) => semester.name);
+
+          const summary = results
+            .filter((item) => item.added > 0 || item.renamedFrom)
+            .map((item) => {
+              const name = item.renamedFrom
+                ? `${item.renamedFrom} → ${item.name}`
+                : item.name;
+              const added =
+                item.added > 0
+                  ? ` (${item.added} ramo${item.added === 1 ? '' : 's'})`
+                  : '';
+              return `${name}${added}`;
+            })
+            .join(' · ');
+          const repeatedNote =
+            repeated.length > 0
+              ? ` Revisa ${repeated.join(', ')}: tiene ramos repetidos.`
+              : '';
+
+          semesterBatchMode = false;
+          semesterBatchGroups = [];
+          semesterBatchText = '';
+          saveState();
+          renderAll();
+          showCloudBanner(
+            `Semestres ${addedTotal > 0 ? 'agregados' : 'actualizados'}: ${summary}.` +
+              (addedTotal > 0 && skippedTotal > 0
+                ? ` ${skippedTotal} ramo${skippedTotal === 1 ? '' : 's'} ya existía${skippedTotal === 1 ? '' : 'n'}.`
+                : '') +
+              repeatedNote,
+            'ok',
+            9000
+          );
           break;
         }
 

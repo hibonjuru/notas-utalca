@@ -3731,6 +3731,24 @@ body {
   font-size: 0.7rem;
 }
 .semester-recover-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.semester-today-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  margin-top: 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+.semester-batch-empty {
+  margin: 0.4rem 0 0.6rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
 .semester-import-preview {
   margin: 0.5rem 0 0.6rem;
 }

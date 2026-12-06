@@ -170,6 +170,37 @@ assert.strictEqual(
   'RAMO ÚNICO'
 );
 
+// 3c. Test historial completo con varios períodos (resumen + detalle)
+const rawHistory = `
+2025-1	RAMO HISTORICO UNO	HIS101	RAMO HISTORICO UNO	
+HIS101
+A	Semestral	5.5	4
+2024-2	RAMO HISTORICO DOS	HIS202	RAMO HISTORICO DOS	
+HIS202
+B	Semestral	4.2	3
+DETALLE DE EVALUACIONES PARCIALES DE LOS CURSOS
+RAMO HISTORICO UNO | CÓDIGO CURSO: HIS101 | SECCIÓN: A | PROFESOR UNO
+Tipo	Calidad	Fecha de Prueba	Porcentaje	Prorroga	Nota
+Prueba 1	Obligatoria	10/04/2025	50		5.0
+Prueba 2	Obligatoria	10/06/2025	50		6.0
+
+RAMO HISTORICO DOS | CÓDIGO CURSO: HIS202 | SECCIÓN: B | PROFESOR DOS
+Tipo	Calidad	Fecha de Prueba	Porcentaje	Prorroga	Nota
+Control	Obligatoria	15/09/2024	100		4.2
+`;
+const historyGroups = UtalcaParser.parseHistory(rawHistory);
+assert.strictEqual(historyGroups.length, 2);
+assert.strictEqual(historyGroups[0].name, '2025/1');
+assert.strictEqual(historyGroups[0].startDate, '2025-03-01');
+assert.strictEqual(historyGroups[0].courses.length, 1);
+assert.strictEqual(historyGroups[0].courses[0].name, 'RAMO HISTORICO UNO');
+assert.strictEqual(historyGroups[0].courses[0].officialFinalGrade, 5.5);
+assert.strictEqual(historyGroups[0].courses[0].units[0].evals.length, 2);
+assert.strictEqual(historyGroups[1].name, '2024/2');
+assert.strictEqual(historyGroups[1].startDate, '2024-08-01');
+assert.strictEqual(historyGroups[1].courses[0].code, 'HIS202');
+assert.strictEqual(historyGroups[1].courses[0].officialFinalGrade, 4.2);
+
 // 4. Test Regla de Unidad EXIGIBLE y Acumulativa Opcional Global (70% / 30%)
 // Si en Unidad 1 tiene promedio 6.0 y Unidad 2 está sin notas, Unidad 2 sigue exigiendo 3.95 por sí sola
 parsed2.units[0].evals.forEach((e) => (e.grade = 6.0));
