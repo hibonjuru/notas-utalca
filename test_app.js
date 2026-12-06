@@ -38,6 +38,8 @@ const {
   parseSchedulePdfRows,
   suggestSemesterForDate,
   inferSemesterFromCourses,
+  inferSemesterForCourse,
+  groupCoursesBySemester,
   normalizeStatePayload,
   semesterContainsDate,
   countCoursesInState,
@@ -733,5 +735,27 @@ assert.strictEqual(archivedState.semesterArchives.length, 1);
 assert.strictEqual(archivedState.semesterArchives[0].name, '2026/1');
 assert.strictEqual(countCoursesInState(archivedState), 1);
 assert.strictEqual(semesterContainsDate(archivedState.semester, '2026-12-06'), true);
+
+// 18. Separación de ramos mezclados por fecha dentro de un mismo semestre.
+const mixed2026Course = {
+  name: 'Ramo 2026/1',
+  units: [{ evals: [{ date: '14/04/2026' }] }]
+};
+const current2026Course = {
+  name: 'Ramo 2026/2',
+  units: [{ evals: [{ date: '10/10/2026' }] }]
+};
+const noDateCourse = { name: 'Sin fechas', units: [{ evals: [{ date: '' }] }] };
+assert.strictEqual(inferSemesterForCourse(mixed2026Course).name, '2026/1');
+assert.strictEqual(inferSemesterForCourse(current2026Course).name, '2026/2');
+assert.strictEqual(inferSemesterForCourse(noDateCourse), null);
+const grouped = groupCoursesBySemester(
+  [mixed2026Course, current2026Course, noDateCourse],
+  { id: 'sem_2026_2', name: '2026/2' }
+);
+assert.deepStrictEqual(grouped.remaining.map((c) => c.name), ['Ramo 2026/2', 'Sin fechas']);
+assert.strictEqual(grouped.groups.length, 1);
+assert.strictEqual(grouped.groups[0].meta.name, '2026/1');
+assert.deepStrictEqual(grouped.groups[0].courses.map((c) => c.name), ['Ramo 2026/1']);
 
 console.log('✓ Todos los tests del motor chileno, unidades exigibles, acumulativa 70/30, asistencia, matching OCR, parser Utalca, sub-notas, simulaciones y horario semanal pasaron con éxito.');

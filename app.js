@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '50';
+const APP_VERSION = '51';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1725,7 +1725,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let state = {
     courses: [],
     semester: null,
-    semesterArchives: []
+    semesterArchives: [],
+    semesterSplitVersion: 0
   };
   let currentUser = null;
   let stateVersion = 0;
@@ -1907,6 +1908,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           courses: state.courses,
           semester: state.semester,
           semesterArchives: state.semesterArchives,
+          semesterSplitVersion: state.semesterSplitVersion,
           __version: stateVersion,
           dirty: Boolean(remoteDirty),
           savedAt: new Date().toISOString()
@@ -1957,6 +1959,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           courses: state.courses,
           semester: state.semester,
           semesterArchives: state.semesterArchives,
+          semesterSplitVersion: state.semesterSplitVersion,
           savedAt: new Date().toISOString()
         })
       );
@@ -2110,7 +2113,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return dmyToIso(text);
   }
 
-  function inferSemesterFromCourses(courses) {
+  function collectCourseDates(courses) {
     const dates = [];
     const pushDate = (value) => {
       const iso = isoFromAnyDate(value);
@@ -2130,9 +2133,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (course.acumOpcional) pushDate(course.acumOpcional.date);
     });
     dates.sort();
-    const latest = dates.length > 0 ? dates[dates.length - 1] : '';
-    const parsed = parseIsoDate(latest);
-    if (!parsed) return suggestSemesterForDate(todayIso());
+    return dates;
+  }
+
+  function semesterMetaFromIso(latestIso) {
+    const parsed = parseIsoDate(latestIso);
+    if (!parsed) return null;
     const sem = parsed.mo >= 8 ? 2 : 1;
     return {
       id: `sem_${parsed.y}_${sem}`,
@@ -2140,6 +2146,37 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       startDate: sem === 1 ? `${parsed.y}-03-01` : `${parsed.y}-08-01`,
       endDate: sem === 1 ? `${parsed.y}-07-31` : `${parsed.y}-12-31`
     };
+  }
+
+  function inferSemesterFromCourses(courses) {
+    const dates = collectCourseDates(courses);
+    const latest = dates.length > 0 ? dates[dates.length - 1] : '';
+    return semesterMetaFromIso(latest) || suggestSemesterForDate(todayIso());
+  }
+
+  function inferSemesterForCourse(course) {
+    const dates = collectCourseDates([course]);
+    const latest = dates.length > 0 ? dates[dates.length - 1] : '';
+    return semesterMetaFromIso(latest);
+  }
+
+  function groupCoursesBySemester(courses, activeMeta) {
+    const activeId = activeMeta ? activeMeta.id : '';
+    const activeName = activeMeta ? activeMeta.name : '';
+    const remaining = [];
+    const groups = new Map();
+    (courses || []).forEach((course) => {
+      const meta = inferSemesterForCourse(course);
+      if (!meta || meta.id === activeId || meta.name === activeName) {
+        remaining.push(course);
+        return;
+      }
+      if (!groups.has(meta.id)) {
+        groups.set(meta.id, { meta, courses: [] });
+      }
+      groups.get(meta.id).courses.push(course);
+    });
+    return { remaining, groups: Array.from(groups.values()) };
   }
 
   function normalizeSemesterMeta(raw, fallback) {
@@ -2187,7 +2224,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         startDate: active.startDate,
         endDate: active.endDate
       },
-      semesterArchives: archives
+      semesterArchives: archives,
+      semesterSplitVersion: Math.max(0, parseInt(source.semesterSplitVersion, 10) || 0)
     };
   }
 
@@ -2247,6 +2285,44 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
     if (candidates.length === 0) return false;
     return activateSemesterById(candidates[0].id);
+  }
+
+  function splitCoursesIntoInferredSemesters() {
+    if (!state.semester) return false;
+    const grouped = groupCoursesBySemester(state.courses, state.semester);
+    if (grouped.groups.length === 0) return false;
+    state.courses = grouped.remaining;
+    grouped.groups.forEach((group) => {
+      const existing = state.semesterArchives.find(
+        (semester) => semester.id === group.meta.id || semester.name === group.meta.name
+      );
+      if (existing) {
+        const ids = new Set((existing.courses || []).map((course) => course.id));
+        group.courses.forEach((course) => {
+          if (!ids.has(course.id)) existing.courses.push(course);
+        });
+        if (!existing.startDate) Object.assign(existing, group.meta);
+      } else {
+        state.semesterArchives.unshift({ ...group.meta, courses: group.courses });
+      }
+    });
+    return true;
+  }
+
+  function runSemesterMigration() {
+    if ((state.semesterSplitVersion || 0) >= 1) return false;
+    let changed = true;
+    if (state.semesterArchives.length === 0) {
+      if (splitCoursesIntoInferredSemesters()) changed = true;
+    }
+    state.semesterSplitVersion = 1;
+    return changed;
+  }
+
+  function finalizeLoadedSemesters() {
+    const migrated = runSemesterMigration();
+    const activated = autoActivateSemesterForToday();
+    return migrated || activated;
   }
 
   function createSemester(name, startDate, endDate) {
@@ -2335,7 +2411,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     ) {
       state = remoteState;
       stateVersion = Number(remote.version) || 0;
-      if (autoActivateSemesterForToday()) remoteDirty = true;
+      if (finalizeLoadedSemesters()) remoteDirty = true;
       writeLocalCache();
       if (remoteDirty) scheduleRemoteSave(true);
       return;
@@ -2347,7 +2423,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         ? Number(cached.__version) || Number(remote?.version) || 0
         : Number(remote?.version) || Number(cached.__version) || 0;
       remoteDirty = cachedDirty;
-      if (autoActivateSemesterForToday()) remoteDirty = true;
+      if (finalizeLoadedSemesters()) remoteDirty = true;
       if (!remoteHasContent && cachedHasContent) remoteDirty = true;
       writeLocalCache();
       if (remoteDirty) scheduleRemoteSave(true);
@@ -2363,7 +2439,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (shouldImport) {
         state = legacyState;
         stateVersion = Number(remote?.version) || 0;
-        autoActivateSemesterForToday();
+        finalizeLoadedSemesters();
         saveState();
         showCloudBanner('Datos locales importados a tu cuenta.', 'ok', 4000);
         return;
@@ -2373,7 +2449,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (remoteState) {
       state = remoteState;
       stateVersion = Number(remote.version) || 0;
-      if (autoActivateSemesterForToday()) remoteDirty = true;
+      if (finalizeLoadedSemesters()) remoteDirty = true;
       writeLocalCache();
       if (remoteDirty) scheduleRemoteSave(true);
       return;
@@ -2383,7 +2459,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     state = normalizeStatePayload({
       courses: window.NotasCloud.getMode() === 'demo' ? defaults : []
     });
-    autoActivateSemesterForToday();
+    finalizeLoadedSemesters();
     stateVersion = 0;
     saveState();
   }
@@ -2722,7 +2798,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
 
     state = normalizeStatePayload(payload);
-    autoActivateSemesterForToday();
+    finalizeLoadedSemesters();
     saveState();
     renderAll();
     showCloudBanner('Respaldo importado.', 'ok', 2500);
@@ -2751,7 +2827,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
     state = normalizeStatePayload(remote.state);
     stateVersion = version;
-    remoteDirty = autoActivateSemesterForToday();
+    remoteDirty = finalizeLoadedSemesters();
     writeLocalCache();
     renderAll();
     if (remoteDirty) scheduleRemoteSave(true);
@@ -3342,6 +3418,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       }
 
       <div class="semester-list">${cards}</div>
+
+      <div class="semester-tools">
+        <button type="button" class="btn btn-sm" data-action="split-semester-courses">Separar ramos por fecha</button>
+      </div>
 
       <p class="semester-footnote">Se guardan los ramos, notas, asistencia y respaldos de cada semestre. Al abrir uno anterior puedes consultarlo sin perder el actual.</p>
     `;
@@ -7598,6 +7678,20 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           break;
         }
 
+        case 'split-semester-courses': {
+          const changed = splitCoursesIntoInferredSemesters();
+          state.semesterSplitVersion = 1;
+          if (changed) {
+            autoActivateSemesterForToday();
+            saveState();
+            renderAll();
+            showCloudBanner('Ramos separados por su fecha de semestre.', 'ok');
+          } else {
+            showCloudBanner('No hay ramos con fechas de otro semestre.', 'warn');
+          }
+          break;
+        }
+
         case 'logout': {
           if (confirm('¿Cerrar sesión en este dispositivo?')) {
             await window.NotasAuth.logout();
@@ -7636,7 +7730,7 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
             )
           ) {
             state = normalizeStatePayload(backup);
-            autoActivateSemesterForToday();
+            finalizeLoadedSemesters();
             remoteDirty = true;
             saveState(true);
             renderAll();
@@ -7674,7 +7768,7 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
             if (remote && remote.state) {
               state = normalizeStatePayload(remote.state);
               stateVersion = Number(remote.version) || 0;
-              remoteDirty = autoActivateSemesterForToday();
+              remoteDirty = finalizeLoadedSemesters();
               writeLocalCache();
               renderAll();
               if (remoteDirty) scheduleRemoteSave(true);
@@ -7692,7 +7786,7 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
         case 'reset-demo':
           if (confirm('¿Cargar los ramos de ejemplo? Se reemplazarán los ramos actuales.')) {
             state = normalizeStatePayload({ courses: getDefaultCourses() });
-            autoActivateSemesterForToday();
+            finalizeLoadedSemesters();
             saveState();
             navigateTo('home', null);
           }
@@ -7815,6 +7909,8 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
     isPlaceholderUnit,
     suggestSemesterForDate,
     inferSemesterFromCourses,
+    inferSemesterForCourse,
+    groupCoursesBySemester,
     normalizeStatePayload,
     semesterContainsDate,
     countCoursesInState
