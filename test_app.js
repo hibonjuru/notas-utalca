@@ -143,6 +143,33 @@ assert.strictEqual(parsed2.acumOpcional.weight, 30);
 assert.strictEqual(parsed2.attendance.enabled, true);
 assert.strictEqual(parsed2.attendance.minPct, 80);
 
+// 3b. Test importación de varios ramos pegados juntos (formato con código de curso)
+const rawMulti = `
+RAMO UNO DE PRUEBA | CÓDIGO CURSO: ABC123 | SECCIÓN: A | PROFESOR UNO
+Tipo	Calidad	Fecha de Prueba	Porcentaje	Prorroga	Nota
+Prueba 1	Obligatoria	10/04/2026	50		5.5
+Prueba 2	Obligatoria	10/06/2026	50		6.0
+
+RAMO DOS DE PRUEBA | CÓDIGO CURSO: DEF456 | SECCIÓN: B | PROFESORA DOS
+Tipo	Calidad	Fecha de Prueba	Porcentaje	Prorroga	Nota
+Control	Obligatoria	15/04/2026	100		4.0
+`;
+const parsedMulti = UtalcaParser.parseMany(rawMulti);
+assert.strictEqual(parsedMulti.length, 2);
+assert.strictEqual(parsedMulti[0].name, 'RAMO UNO DE PRUEBA');
+assert.strictEqual(parsedMulti[0].code, 'ABC123');
+assert.strictEqual(parsedMulti[0].section, 'A');
+assert.strictEqual(parsedMulti[0].teacher, 'PROFESOR UNO');
+assert.strictEqual(parsedMulti[0].units[0].evals.length, 2);
+assert.strictEqual(parsedMulti[0].units[0].evals[0].grade, 5.5);
+assert.strictEqual(parsedMulti[1].name, 'RAMO DOS DE PRUEBA');
+assert.strictEqual(parsedMulti[1].units[0].evals[0].weight, 100);
+assert.strictEqual(UtalcaParser.parseMany('Solo un ramo sin encabezado').length, 0);
+assert.strictEqual(
+  UtalcaParser.parse('RAMO ÚNICO | CÓDIGO CURSO: XYZ | SECCIÓN: C | PROFESOR TRES\nPrueba 1\tObligatoria\t10/04/2026\t100\t\t6.0').name,
+  'RAMO ÚNICO'
+);
+
 // 4. Test Regla de Unidad EXIGIBLE y Acumulativa Opcional Global (70% / 30%)
 // Si en Unidad 1 tiene promedio 6.0 y Unidad 2 está sin notas, Unidad 2 sigue exigiendo 3.95 por sí sola
 parsed2.units[0].evals.forEach((e) => (e.grade = 6.0));

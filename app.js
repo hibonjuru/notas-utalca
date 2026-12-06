@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1014,9 +1014,63 @@ function displayCurrentGrade(stats) {
    ========================================================================== */
 
 const UtalcaParser = {
+  parseCourseHeader(rawLine) {
+    const parts = String(rawLine || '')
+      .split('|')
+      .map((part) => part.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (parts.length < 2) return null;
+    const codeIndex = parts.findIndex((part) => /^c[oó]digo\s+curso\s*:/i.test(part));
+    if (codeIndex < 1) return null;
+    let code = '';
+    let section = '';
+    let teacher = '';
+    parts.slice(codeIndex).forEach((part) => {
+      if (/^c[oó]digo\s+curso\s*:/i.test(part)) {
+        code = part.replace(/^c[oó]digo\s+curso\s*:/i, '').trim();
+      } else if (/^secci[oó]n\s*:/i.test(part)) {
+        section = part.replace(/^secci[oó]n\s*:/i, '').trim();
+      } else if (!teacher) {
+        teacher = part;
+      }
+    });
+    return {
+      name: parts.slice(0, codeIndex).join(' ').trim(),
+      code,
+      section,
+      teacher
+    };
+  },
+
+  parseMany(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/);
+    const blocks = [];
+    let current = [];
+    for (const line of lines) {
+      if (this.parseCourseHeader(line)) {
+        if (current.length > 0) blocks.push(current);
+        current = [line];
+      } else if (current.length > 0) {
+        current.push(line);
+      }
+    }
+    if (current.length > 0) blocks.push(current);
+    if (blocks.length < 2) return [];
+    return blocks
+      .map((block) => this.parse(block.join('\n')))
+      .filter((course) => course && course.name);
+  },
+
   parse(rawText) {
-    const lines = String(rawText || '')
-      .split(/\r?\n/)
+    let rawLines = String(rawText || '').split(/\r?\n/);
+    let headerMeta = null;
+    const headerIndex = rawLines.findIndex((line) => this.parseCourseHeader(line));
+    if (headerIndex >= 0) {
+      headerMeta = this.parseCourseHeader(rawLines[headerIndex]);
+      rawLines = rawLines.slice(headerIndex);
+      rawLines[0] = headerMeta.name;
+    }
+    const lines = rawLines
       .map((l) => l.replace(/\s+/g, ' ').trim())
       .filter((l) => l.length > 1);
 
@@ -1167,7 +1221,11 @@ const UtalcaParser = {
 
     return {
       id: uid(),
-      name: courseName || 'Nuevo Ramo Importado',
+      name: courseName || (headerMeta && headerMeta.name) || 'Nuevo Ramo Importado',
+      code: (headerMeta && headerMeta.code) || '',
+      section: (headerMeta && headerMeta.section) || '',
+      teacher: (headerMeta && headerMeta.teacher) || '',
+      period: '',
       passMark: 3.95,
       units: validUnits,
       acumOpcional,
@@ -1743,6 +1801,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let viewAnimationTimer = null;
   let selectedCourseId = null;
   let pendingImportCourse = null;
+  let pendingImportCourses = [];
   let isDeleteModePromedios = false;
   let isDeleteModeAsistencias = false;
   let courseEditMode = false;
@@ -2804,7 +2863,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
     if (
       !window.confirm(
-        `Sincronización Utalmático${period ? ` (${period})` : ''}: ${summary}. Se conservarán tus datos manuales. ¿Aplicar?`
+        `Sincronización Utalmático${period ? ` (${period})` : ''}: ${summary}. ` +
+          `Se agregarán a ${state.semester ? state.semester.name : 'el semestre abierto'} y se conservarán tus datos manuales. ¿Aplicar?`
       )
     ) {
       return false;
@@ -5634,8 +5694,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <textarea
           id="import-textarea"
           class="paste-textarea"
-          placeholder="Pega las filas de la intranet:&#10;Informe 25%&#10;Laboratorio 10% 6.5&#10;Presentación 35%"
-        ></textarea>
+          placeholder="Pega las filas de la intranet:&#10;Informe 25%&#10;Laboratorio 10% 6.5&#10;Presentación 35%&#10;&#10;También puedes pegar varios ramos completos con su título, código, fechas y notas."></textarea>
+
+        <p class="import-hint">Si pegas varios ramos, se detectan y agregan todos juntos al semestre abierto.</p>
 
         <div class="sample-actions">
           <button type="button" class="btn btn-sm" data-action="load-sample-1"
@@ -6065,11 +6126,67 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
      Importación con Pre-procesamiento de Imagen (Upscale 2.5x + Contraste) para OCR
      ========================================================================== */
   function updateImportPreview(rawText) {
-    const parsed = UtalcaParser.parse(rawText);
-    pendingImportCourse = parsed;
     const previewEl = document.getElementById('import-preview-area');
     if (!previewEl) return;
 
+    const parsedMany = UtalcaParser.parseMany(rawText);
+    if (parsedMany.length > 1) {
+      pendingImportCourse = null;
+      pendingImportCourses = parsedMany;
+      const activeName = state.semester ? state.semester.name : 'el semestre abierto';
+      const rows = parsedMany
+        .map((course) => {
+          const evalCount = course.units.reduce((acc, unit) => acc + unit.evals.length, 0);
+          const gradeCount = course.units.reduce(
+            (acc, unit) => acc + unit.evals.filter((ev) => ev.grade !== null).length,
+            0
+          );
+          return `<li style="margin-bottom:0.35rem;">
+            <strong>${escapeHtml(course.name)}</strong>
+            <br />
+            <span style="font-size:0.72rem; color:var(--text-muted);">
+              ${course.units.length} unidad${course.units.length === 1 ? '' : 'es'} ·
+              ${evalCount} evaluación${evalCount === 1 ? '' : 'es'} ·
+              ${gradeCount} nota${gradeCount === 1 ? '' : 's'}
+              ${course.attendance.enabled ? ` · asistencia ${course.attendance.minPct}% mín` : ''}
+            </span>
+          </li>`;
+        })
+        .join('');
+
+      previewEl.hidden = false;
+      previewEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:0.55rem;">
+          <label style="font-size:0.74rem; color:var(--red); font-weight:600;">
+            ${parsedMany.length} RAMOS DETECTADOS
+          </label>
+          <ul style="margin:0.1rem 0; padding-left:1.2rem; font-size:0.79rem; color:var(--text-soft); max-height:16rem; overflow-y:auto;">
+            ${rows}
+          </ul>
+          <p class="import-hint" style="margin:0;">
+            Se agregarán a <strong>${escapeHtml(activeName)}</strong>. Si tus ramos son de otro semestre, ciérralo y abre el correcto antes de guardar.
+          </p>
+          <button type="button" class="btn btn-red" id="confirm-import-btn" style="width:100%;">
+            Guardar ${parsedMany.length} ramos
+          </button>
+        </div>
+      `;
+
+      const confirmManyBtn = document.getElementById('confirm-import-btn');
+      if (confirmManyBtn) {
+        confirmManyBtn.onclick = () => {
+          state.courses = [...pendingImportCourses, ...state.courses];
+          pendingImportCourses = [];
+          saveState();
+          navigateTo('promedios');
+        };
+      }
+      return;
+    }
+
+    pendingImportCourses = [];
+    const parsed = UtalcaParser.parse(rawText);
+    pendingImportCourse = parsed;
     const totalEvals = parsed.units.reduce((acc, u) => acc + u.evals.length, 0);
     const unitsDesc = parsed.units
       .map(
