@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -1754,6 +1754,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let importTab = 'captura';
   let semesterFormMode = null;
   let semesterFormDraft = null;
+  let semesterMoveMode = false;
   const attendanceConfigOpen = {};
   const attendanceHistoryOpen = {};
   const openSubnotes = new Set();
@@ -2098,6 +2099,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     );
   }
 
+  function previousSemesterMeta(current) {
+    const [yearText, semText] = String(current.name || '').split('/');
+    const year = parseInt(yearText, 10) || new Date().getFullYear();
+    const sem = parseInt(semText, 10) || 2;
+    return suggestSemesterForDate(
+      sem === 2 ? `${year}-03-01` : `${year - 1}-08-01`
+    );
+  }
+
   function suggestNewSemester() {
     const current = suggestSemesterForDate(todayIso());
     if (state.semester && semesterContainsDate(state.semester, todayIso())) {
@@ -2309,14 +2319,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return true;
   }
 
+  const SEMESTER_SPLIT_VERSION = 2;
+
   function runSemesterMigration() {
-    if ((state.semesterSplitVersion || 0) >= 1) return false;
-    let changed = true;
-    if (state.semesterArchives.length === 0) {
-      if (splitCoursesIntoInferredSemesters()) changed = true;
-    }
-    state.semesterSplitVersion = 1;
-    return changed;
+    const current = Math.max(0, parseInt(state.semesterSplitVersion, 10) || 0);
+    if (current >= SEMESTER_SPLIT_VERSION) return false;
+    splitCoursesIntoInferredSemesters();
+    state.semesterSplitVersion = SEMESTER_SPLIT_VERSION;
+    return true;
   }
 
   function finalizeLoadedSemesters() {
@@ -2334,6 +2344,33 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       endDate
     };
     state.courses = [];
+  }
+
+  function createSemesterArchive(name, startDate, endDate) {
+    const archive = {
+      id: uid(),
+      name: String(name || '').trim(),
+      startDate,
+      endDate,
+      courses: []
+    };
+    state.semesterArchives.unshift(archive);
+    return archive;
+  }
+
+  function moveCoursesToSemester(courseIds, targetId) {
+    const target = state.semesterArchives.find((semester) => semester.id === targetId);
+    if (!target) return 0;
+    const ids = new Set(Array.isArray(courseIds) ? courseIds : []);
+    const moving = state.courses.filter((course) => ids.has(course.id));
+    if (moving.length === 0) return 0;
+    state.courses = state.courses.filter((course) => !ids.has(course.id));
+    target.courses = Array.isArray(target.courses) ? target.courses : [];
+    const existing = new Set(target.courses.map((course) => course.id));
+    moving.forEach((course) => {
+      if (!existing.has(course.id)) target.courses.push(course);
+    });
+    return moving.length;
   }
 
   function updateSemesterMeta(id, meta) {
@@ -2971,6 +3008,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (section !== 'semestres') {
       semesterFormMode = null;
       semesterFormDraft = null;
+      semesterMoveMode = false;
     }
     isDeleteModePromedios = false;
     isDeleteModeAsistencias = false;
@@ -3188,6 +3226,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount += 1;
     });
 
+    const archivedWithCourses = state.semesterArchives
+      .filter((semester) => Array.isArray(semester.courses) && semester.courses.length > 0)
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+    const archivedHint =
+      state.courses.length === 0 && archivedWithCourses.length > 0
+        ? archivedWithCourses[0]
+        : null;
+    const archivedHintCount = archivedHint ? archivedHint.courses.length : 0;
+
     return `
       <div class="section-nav-header">
         <div>
@@ -3242,6 +3289,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               <span class="home-alert-copy">
                 <span class="home-alert-title">Ponte al día · ${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'}</span>
                 <span class="home-alert-sub">Tienes clases sin registrar. Revisa desde la primera.</span>
+              </span>
+              <span class="home-alert-arrow" aria-hidden="true">›</span>
+            </button>`
+          : ''
+      }
+
+      ${
+        archivedHint
+          ? `<button type="button" class="home-alert-strip" data-nav="semestres">
+              <span class="home-alert-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"></path><rect x="2" y="3" width="20" height="5" rx="1"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>
+              </span>
+              <span class="home-alert-copy">
+                <span class="home-alert-title">Semestre anterior guardado · ${escapeHtml(archivedHint.name)}</span>
+                <span class="home-alert-sub">${archivedHintCount} ramo${archivedHintCount === 1 ? '' : 's'} en el historial. Toca para abrirlo.</span>
               </span>
               <span class="home-alert-arrow" aria-hidden="true">›</span>
             </button>`
@@ -3333,6 +3395,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   function renderSemestersView() {
     const today = todayIso();
     const semesters = allSemesters();
+    const activeMeta = state.semester || suggestSemesterForDate(today);
+    const currentMeta = suggestSemesterForDate(today);
+    let suggestedMissing = null;
+    if (!semesters.some((semester) => semester.name === currentMeta.name)) {
+      suggestedMissing = currentMeta;
+    } else {
+      const previous = previousSemesterMeta(activeMeta);
+      if (!semesters.some((semester) => semester.name === previous.name)) {
+        suggestedMissing = previous;
+      }
+    }
     const formDraft =
       semesterFormDraft || suggestNewSemester();
     const editing = semesterFormMode && semesterFormMode !== 'new';
@@ -3368,6 +3441,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                   : `<button type="button" class="btn btn-sm btn-red" data-action="activate-semester" data-semester-id="${semester.id}">Abrir</button>`
               }
               <button type="button" class="btn btn-sm" data-action="edit-semester" data-semester-id="${semester.id}">Editar</button>
+              ${
+                semester.active && state.semesterArchives.length > 0 && courseCount > 0
+                  ? '<button type="button" class="btn btn-sm" data-action="open-move-semester">Mover ramos</button>'
+                  : ''
+              }
               ${
                 semester.active
                   ? ''
@@ -3417,9 +3495,47 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           : ''
       }
 
+      ${
+        semesterMoveMode
+          ? `<div class="semester-form">
+              <div class="semester-form-head">
+                <h3>Mover ramos del semestre actual</h3>
+                <button type="button" class="semester-form-close" data-action="cancel-move-semester" aria-label="Cerrar">×</button>
+              </div>
+              <label class="semester-form-field">
+                <span>Semestre destino</span>
+                <select id="semester-move-target">
+                  ${state.semesterArchives
+                    .map(
+                      (semester) =>
+                        `<option value="${semester.id}">${escapeHtml(semester.name)} · ${semester.courses.length} ramos</option>`
+                    )
+                    .join('')}
+                </select>
+              </label>
+              <div class="semester-move-list">
+                ${state.courses
+                  .map(
+                    (course) => `<label class="semester-move-item">
+                      <input type="checkbox" class="semester-move-course" value="${course.id}" />
+                      <span>${escapeHtml(formatDisplayCourseName(course.name))}</span>
+                    </label>`
+                  )
+                  .join('')}
+              </div>
+              <div class="semester-form-actions">
+                <button type="button" class="btn btn-sm" data-action="select-all-move-courses">Seleccionar todos</button>
+                <button type="button" class="btn btn-sm btn-red" data-action="move-semester-courses">Mover</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-move-semester">Cancelar</button>
+              </div>
+            </div>`
+          : ''
+      }
+
       <div class="semester-list">${cards}</div>
 
       <div class="semester-tools">
+        ${suggestedMissing ? `<button type="button" class="btn btn-sm" data-action="create-missing-semester" data-name="${escapeHtml(suggestedMissing.name)}" data-start="${suggestedMissing.startDate}" data-end="${suggestedMissing.endDate}">Crear ${escapeHtml(suggestedMissing.name)}</button>` : ''}
         <button type="button" class="btn btn-sm" data-action="split-semester-courses">Separar ramos por fecha</button>
       </div>
 
@@ -7680,7 +7796,7 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
 
         case 'split-semester-courses': {
           const changed = splitCoursesIntoInferredSemesters();
-          state.semesterSplitVersion = 1;
+          state.semesterSplitVersion = SEMESTER_SPLIT_VERSION;
           if (changed) {
             autoActivateSemesterForToday();
             saveState();
@@ -7689,6 +7805,74 @@ Evaluación 1\tAsistencia\tObligatoria\t01/01/1880\t80% mínimo\t%`;
           } else {
             showCloudBanner('No hay ramos con fechas de otro semestre.', 'warn');
           }
+          break;
+        }
+
+        case 'create-missing-semester': {
+          const name = (btn.dataset.name || '').trim();
+          const startDate = btn.dataset.start || '';
+          const endDate = btn.dataset.end || '';
+          if (!name || !parseIsoDate(startDate) || !parseIsoDate(endDate)) break;
+          const exists = allSemesters().some(
+            (semester) => semester.name.trim().toLowerCase() === name.toLowerCase()
+          );
+          if (exists) {
+            showCloudBanner('Ese semestre ya existe.', 'warn');
+            break;
+          }
+          createSemesterArchive(name, startDate, endDate);
+          saveState();
+          renderAll();
+          showCloudBanner(
+            `Semestre ${name} creado en el historial. Usa "Mover ramos" si los del semestre actual pertenecen a él.`,
+            'ok',
+            6000
+          );
+          break;
+        }
+
+        case 'open-move-semester':
+          semesterMoveMode = true;
+          semesterFormMode = null;
+          semesterFormDraft = null;
+          renderAll();
+          break;
+
+        case 'cancel-move-semester':
+          semesterMoveMode = false;
+          renderAll();
+          break;
+
+        case 'select-all-move-courses': {
+          const boxes = Array.from(document.querySelectorAll('.semester-move-course'));
+          const allChecked = boxes.length > 0 && boxes.every((box) => box.checked);
+          boxes.forEach((box) => {
+            box.checked = !allChecked;
+          });
+          break;
+        }
+
+        case 'move-semester-courses': {
+          const targetEl = document.getElementById('semester-move-target');
+          const targetId = targetEl ? targetEl.value : '';
+          const checked = Array.from(
+            document.querySelectorAll('.semester-move-course:checked')
+          ).map((box) => box.value);
+          const target = state.semesterArchives.find(
+            (semester) => semester.id === targetId
+          );
+          if (!target || checked.length === 0) {
+            showCloudBanner('Elige un semestre y al menos un ramo.', 'warn');
+            break;
+          }
+          const moved = moveCoursesToSemester(checked, targetId);
+          semesterMoveMode = false;
+          saveState();
+          renderAll();
+          showCloudBanner(
+            `${moved} ramo${moved === 1 ? '' : 's'} movido${moved === 1 ? '' : 's'} a ${target.name}.`,
+            'ok'
+          );
           break;
         }
 

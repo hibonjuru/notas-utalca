@@ -3650,7 +3650,8 @@ body {
   text-transform: uppercase;
   color: var(--text-muted);
 }
-.semester-form-field input {
+.semester-form-field input,
+.semester-form-field select {
   min-height: 44px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -3661,7 +3662,8 @@ body {
   padding: 0 0.5rem;
   outline: none;
 }
-.semester-form-field input:focus { border-color: var(--red); }
+.semester-form-field input:focus,
+.semester-form-field select:focus { border-color: var(--red); }
 .semester-form-dates {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3684,7 +3686,36 @@ body {
 .semester-tools {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   margin-top: 0.75rem;
+}
+.semester-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0.4rem 0 0.7rem;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.semester-move-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 0.74rem;
+  color: var(--text);
+  cursor: pointer;
+}
+.semester-move-item input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--red);
+  flex-shrink: 0;
 }
 
 /* ---------- Listas de ramos ---------- */
