@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '48';
+const APP_VERSION = '49';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -2698,9 +2698,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         : null;
 
     let riskCount = 0;
-    state.courses.forEach((course, index) => {
-      const s = allStats[index];
-      const pendingRecord = attendancePendingRecord(course.attendance);
+    allStats.forEach((s) => {
       const needRisk = s.effectiveNeeded !== null && s.effectiveNeeded > 5.5;
       const attRisk = s.attendanceStats.enabled && s.attendanceStats.isAtRisk;
       const failedCourse =
@@ -2708,9 +2706,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         s.effectiveFinalGrade !== null &&
         s.effectiveFinalGrade < s.passMark &&
         !s.acumPending;
-      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse || pendingRecord) {
-        riskCount += 1;
-      }
+      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount += 1;
     });
 
     const elAvg = document.getElementById('summary-avg');
@@ -2856,8 +2852,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     let pendingAttCount = 0;
     state.courses.forEach((course, index) => {
       const s = allStats[index];
-      const pendingRecord = attendancePendingRecord(course.attendance);
-      if (pendingRecord) pendingAttCount += 1;
+      if (attendancePendingRecord(course.attendance)) pendingAttCount += 1;
       const needRisk = s.effectiveNeeded !== null && s.effectiveNeeded > 5.5;
       const attRisk = s.attendanceStats.enabled && s.attendanceStats.isAtRisk;
       const failedCourse =
@@ -2865,9 +2860,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         s.effectiveFinalGrade !== null &&
         s.effectiveFinalGrade < s.passMark &&
         !s.acumPending;
-      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse || pendingRecord) {
-        riskCount += 1;
-      }
+      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount += 1;
     });
 
     return `
@@ -2907,13 +2900,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <div class="home-summary-card ${riskCount > 0 ? 'is-danger' : ''}">
           <span class="kpi-label">Alertas</span>
           <span class="kpi-val">${riskCount}</span>
-          <span class="kpi-note">${
-            riskCount === 0
-              ? 'al día'
-              : pendingAttCount > 0
-                ? `${pendingAttCount} por registrar`
-                : 'requiere atención'
-          }</span>
+          <span class="kpi-note">${riskCount === 0 ? 'al día' : 'requiere atención'}</span>
         </div>
       </div>
 
@@ -2924,8 +2911,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
               </span>
               <span class="home-alert-copy">
-                <span class="home-alert-title">${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'} con clases por registrar</span>
-                <span class="home-alert-sub">Revisa desde la primera clase para quedar al día.</span>
+                <span class="home-alert-title">Ponte al día · ${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'}</span>
+                <span class="home-alert-sub">Tienes clases sin registrar. Revisa desde la primera.</span>
               </span>
               <span class="home-alert-arrow" aria-hidden="true">›</span>
             </button>`
