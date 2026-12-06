@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bocetos · Expediente académico</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+  /* ============ Preview shell ============ */
+  body.pv-body {
+    padding: 0;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI",
+      Roboto, Helvetica, Arial, sans-serif;
+  }
+  .pv-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .pv-header-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 16px 24px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .pv-eyebrow {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--red);
+  }
+  .pv-header h1 {
+    margin: 4px 0 0;
+    font-size: 1.22rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .pv-header p {
+    margin: 4px 0 0;
+    max-width: 640px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .pv-theme {
+    min-height: 36px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-soft);
+    border-radius: 999px;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .pv-main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 26px 24px 80px;
+  }
+  .pv-section { margin-bottom: 42px; }
+  .pv-section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .pv-num {
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--red);
+  }
+  .pv-section h2 {
+    margin: 0;
+    font-size: 0.98rem;
+    letter-spacing: -0.01em;
+  }
+  .pv-section-sub {
+    margin: 0 0 16px 0;
+    max-width: 780px;
+    font-size: 0.73rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+  }
+  .pv-stage {
+    display: flex;
+    gap: 26px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .pv-phone-wrap { display: flex; flex-direction: column; gap: 9px; }
+  .pv-phone-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  .pv-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+    background: var(--red-soft);
+    border: 1px solid var(--red-border);
+    color: var(--red);
+    font-size: 0.62rem;
+    font-weight: 800;
+  }
+  .pv-phone {
+    width: 390px;
+    max-width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: 30px;
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+  }
+  .pv-screen {
+    padding: 12px 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--bg);
+  }
+  .pv-note {
+    width: 390px;
+    max-width: 100%;
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.68rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+  .pv-note strong { color: var(--text-soft); }
+  .pv-note ul { margin: 6px 0 0; padding-left: 16px; }
+  .pv-note li { margin-bottom: 3px; }
+  .pv-desktop-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .pv-desktop {
+    min-width: 960px;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.26);
+  }
+  .pv-windowbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .pv-windowbar span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .pv-windowbar span:nth-child(1) { background: #e16b6b; }
+  .pv-windowbar span:nth-child(2) { background: #d8b45c; }
+  .pv-windowbar span:nth-child(3) { background: #63a86b; }
+  .pv-windowbar em {
+    margin-left: 8px;
+    font-style: normal;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+  }
+  .pv-recommend {
+    max-width: 880px;
+    padding: 13px 15px;
+    border: 1px solid var(--red-border);
+    border-left: 3px solid var(--red);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 0.75rem;
+    line-height: 1.6;
+    color: var(--text-soft);
+  }
+  .pv-recommend strong { color: var(--text); }
+  .pv-footer-note {
+    margin-top: 12px;
+    font-size: 0.66rem;
+    color: var(--text-muted);
+  }
+  .pv-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .pv-header-inner { padding: 14px 16px; align-items: flex-start; }
+    .pv-header p { display: none; }
+    .pv-main { padding: 20px 14px 60px; }
+    .pv-grid-2 { grid-template-columns: 1fr; }
+    .pv-phone, .pv-note { width: 100%; max-width: 390px; }
+  }
+
+  /* ============ Phone chrome ============ */
+  .x-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 8px 4px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  .x-status-right { display: flex; align-items: center; gap: 4px; }
+  .x-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-soft); opacity: 0.7; }
+  .x-bat {
+    width: 17px; height: 9px; border: 1px solid var(--text-soft); border-radius: 3px;
+    position: relative; opacity: 0.75;
+  }
+  .x-bat::after {
+    content: ''; position: absolute; right: 1px; top: 1px; bottom: 1px; left: 2px;
+    background: var(--ok); border-radius: 1px;
+  }
+  .x-appbar {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 2px 2px 0;
+  }
+  .x-back {
+    width: 40px; height: 40px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-soft);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-appbar-main { flex: 1; min-width: 0; }
+  .x-appbar-title { font-size: 0.86rem; font-weight: 700; letter-spacing: -0.01em; }
+  .x-appbar-sub { font-size: 0.62rem; color: var(--text-muted); margin-top: 1px; }
+  .x-appbar-action {
+    width: 40px; height: 40px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-icon { width: 17px; height: 17px; display: block; }
+
+  /* ============ Shared cards ============ */
+  .x-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 12px;
+  }
+  .x-eyebrow {
+    font-size: 0.56rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-title { font-size: 0.94rem; font-weight: 700; letter-spacing: -0.01em; }
+  .x-sub { font-size: 0.68rem; color: var(--text-muted); }
+  .x-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    border-radius: 999px; padding: 2px 7px;
+    font-size: 0.56rem; font-weight: 700; white-space: nowrap;
+    background: var(--surface-muted); color: var(--text-soft);
+    border: 1px solid var(--border);
+  }
+  .x-badge--ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+  .x-badge--red { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+  .x-badge--warn { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn-border); }
+  .x-progress {
+    height: 5px; border-radius: 999px; background: var(--surface-muted); overflow: hidden;
+  }
+  .x-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--red-fill); }
+  .x-progress--ok > span { background: var(--ok); }
+  .x-btn {
+    min-height: 44px; border-radius: 10px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text-soft);
+    font-family: inherit; font-size: 0.68rem; font-weight: 700; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .x-btn--primary { background: var(--red); border-color: var(--red); color: var(--on-accent); }
+  .x-btn--full { width: 100%; }
+  .x-chevron { color: var(--text-muted); font-size: 1.15rem; line-height: 1; flex-shrink: 0; }
+  .x-num { font-variant-numeric: tabular-nums; }
+
+  /* ============ Hero ============ */
+  .x-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    border: 1px solid var(--red-border);
+    border-radius: 16px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 64%),
+      var(--surface);
+  }
+  .x-hero-copy { flex: 1; min-width: 0; }
+  .x-hero-label {
+    font-size: 0.56rem; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--red);
+  }
+  .x-hero-value {
+    font-size: 2.2rem; font-weight: 800; line-height: 1;
+    letter-spacing: -0.04em; margin-top: 4px;
+  }
+  .x-hero-value small { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); letter-spacing: 0; }
+  .x-hero-sub { font-size: 0.62rem; color: var(--text-muted); margin-top: 4px; line-height: 1.35; }
+  .x-ring {
+    width: 72px; height: 72px; flex-shrink: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--ok) 0 70%, var(--surface-muted) 70% 100%);
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .x-ring::before {
+    content: ''; position: absolute; inset: 7px;
+    border-radius: 50%; background: var(--surface);
+  }
+  .x-ring-copy {
+    position: relative; z-index: 1; text-align: center; line-height: 1.1;
+  }
+  .x-ring-copy strong { display: block; font-size: 0.82rem; font-weight: 800; }
+  .x-ring-copy span {
+    display: block; font-size: 0.48rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);
+  }
+
+  /* ============ KPIs ============ */
+  .x-kpis {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  }
+  .x-kpis > div {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 9px;
+  }
+  .x-kpis span {
+    display: block; font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-kpis strong {
+    display: block; font-size: 1rem; line-height: 1.1; margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .x-kpis small { font-size: 0.55rem; font-weight: 500; color: var(--text-muted); }
+
+  /* ============ Trend chart ============ */
+  .x-card-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .x-card-head .x-title { font-size: 0.76rem; }
+  .x-card-head span { font-size: 0.58rem; color: var(--text-muted); }
+  .x-bars {
+    display: flex; align-items: flex-end; gap: 9px;
+    height: 96px; padding: 2px 2px 0;
+  }
+  .x-bar-col {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end; gap: 3px;
+  }
+  .x-bar-value { font-size: 0.6rem; font-weight: 700; color: var(--text-soft); }
+  .x-bar-track {
+    width: 100%; height: 62px; display: flex; align-items: flex-end;
+    border-radius: 6px; background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .x-bar {
+    width: 100%; height: var(--h); border-radius: 5px 5px 0 0;
+    background: var(--red);
+  }
+  .x-bar--current {
+    height: 100%;
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--surface-muted),
+      var(--surface-muted) 4px,
+      var(--surface) 4px,
+      var(--surface) 8px
+    );
+    border: 1px dashed var(--border-strong);
+    border-radius: 5px;
+  }
+  .x-bar-label { font-size: 0.54rem; color: var(--text-muted); white-space: nowrap; }
+  .x-chart-note {
+    margin: 8px 0 0; font-size: 0.58rem; line-height: 1.4; color: var(--text-muted);
+  }
+
+  /* ============ Timeline ============ */
+  .x-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 16px;
+  }
+  .x-timeline::before {
+    content: '';
+    position: absolute;
+    left: 4px; top: 12px; bottom: 12px;
+    width: 1px;
+    background: var(--border-strong);
+  }
+  .x-tl-item { position: relative; }
+  .x-tl-dot {
+    position: absolute;
+    left: -16px; top: 21px;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--border-strong);
+  }
+  .x-tl-item.is-current .x-tl-dot {
+    background: var(--red);
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px var(--red-soft);
+  }
+  .x-semester {
+    display: flex; align-items: center; gap: 10px;
+    min-height: 64px;
+    padding: 9px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .x-semester.is-current { border-color: var(--red-border); }
+  .x-semester-main { flex: 1; min-width: 0; }
+  .x-semester-name {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 0.8rem; font-weight: 700;
+  }
+  .x-semester-meta {
+    margin-top: 2px;
+    font-size: 0.6rem; color: var(--text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .x-semester-avg { text-align: right; flex-shrink: 0; }
+  .x-semester-avg strong {
+    display: block; font-size: 1rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .x-semester-avg span {
+    display: block; margin-top: 2px;
+    font-size: 0.48rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-semester-avg .is-muted { color: var(--text-muted); font-weight: 700; }
+  .x-tl-note {
+    margin: 6px 0 0 16px;
+    font-size: 0.56rem; line-height: 1.4; color: var(--text-muted);
+  }
+
+  /* ============ Account entry ============ */
+  .x-account {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 60%),
+      var(--surface);
+    border: 1px solid var(--red-border);
+    border-radius: 16px;
+  }
+  .x-avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--red-soft); border: 1px solid var(--red-border);
+    color: var(--red);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .x-account-main { flex: 1; min-width: 0; }
+  .x-account-name { font-size: 0.78rem; font-weight: 700; }
+  .x-account-sub { font-size: 0.58rem; color: var(--text-muted); margin-top: 1px; }
+  .x-expediente-card {
+    padding: 12px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--red-soft), transparent 65%),
+      var(--surface);
+    border: 1px solid var(--red-border);
+    border-radius: 15px;
+  }
+  .x-exp-top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  }
+  .x-exp-value {
+    font-size: 1.8rem; font-weight: 800; line-height: 1;
+    letter-spacing: -0.04em; margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .x-exp-value small {
+    font-size: 0.62rem; font-weight: 600; color: var(--text-muted);
+    letter-spacing: 0; margin-left: 3px;
+  }
+  .x-exp-copy { font-size: 0.6rem; color: var(--text-muted); margin-top: 3px; }
+  .x-exp-stats {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    margin-top: 9px; padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.58rem; color: var(--text-muted);
+  }
+  .x-exp-stats b { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+  .x-exp-actions { margin-top: 9px; }
+  .x-muted-row {
+    display: flex; align-items: center; gap: 9px;
+    min-height: 44px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.68rem; color: var(--text-soft);
+  }
+  .x-muted-row:last-child { border-bottom: 0; }
+  .x-muted-row .x-icon { color: var(--text-muted); }
+  .x-muted-row span { flex: 1; }
+
+  /* ============ Bottom nav ============ */
+  .x-bottomnav {
+    margin: 2px -12px 0;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .x-nav-item {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 0.48rem; font-weight: 600; color: var(--text-muted);
+    min-width: 0; flex: 1; text-align: center;
+  }
+  .x-nav-item.active { color: var(--red); }
+  .x-nav-item .x-icon { width: 16px; height: 16px; }
+
+  /* ============ Compact table (Concept B) ============ */
+  .x-summary-card {
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .x-summary-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.62rem; color: var(--text-muted);
+  }
+  .x-summary-row span { flex: 1; }
+  .x-summary-row strong {
+    font-size: 0.7rem; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .x-table {
+    display: flex; flex-direction: column;
+  }
+  .x-tr {
+    display: grid;
+    grid-template-columns: 1.1fr 0.7fr 0.55fr 0.85fr;
+    align-items: center;
+    gap: 6px;
+    min-height: 42px;
+    padding: 6px 2px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.62rem;
+    color: var(--text-soft);
+  }
+  .x-tr:last-child { border-bottom: 0; }
+  .x-tr.x-th {
+    min-height: 24px;
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .x-tr .x-avg {
+    font-size: 0.76rem; font-weight: 800; color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .x-tr .x-sem-name { font-weight: 700; color: var(--text); }
+  .x-tr .x-state { display: flex; justify-content: flex-start; }
+  .x-tr.x-current {
+    background: var(--red-soft);
+    border-radius: 8px;
+    border-bottom-color: transparent;
+  }
+  .x-tr.x-current .x-sem-name { color: var(--red); }
+
+  /* ============ Desktop ============ */
+  .x-desktop {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    min-height: 620px;
+  }
+  .x-desk-side {
+    border-right: 1px solid var(--border);
+    background: var(--surface-subtle);
+    padding: 14px 12px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .x-desk-brand {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.7rem; font-weight: 800; letter-spacing: -0.01em;
+  }
+  .x-desk-logo {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: var(--red); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.56rem; font-weight: 800;
+  }
+  .x-desk-nav {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 8px; border-radius: 7px;
+    font-size: 0.63rem; font-weight: 600; color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .x-desk-nav.is-active {
+    background: var(--red-soft); color: var(--red);
+  }
+  .x-desk-side-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 0.56rem; color: var(--text-muted);
+  }
+  .x-desk-main {
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .x-desk-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .x-desk-head h3 {
+    margin: 2px 0 0; font-size: 1.02rem; letter-spacing: -0.02em;
+  }
+  .x-desk-head p { margin: 3px 0 0; font-size: 0.64rem; color: var(--text-muted); }
+  .x-desk-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .x-desk-table-card { flex: 1; }
+  .x-desk-table-card .x-tr {
+    grid-template-columns: 1.2fr 0.7fr 0.6fr 0.6fr 0.85fr;
+    font-size: 0.66rem;
+    min-height: 38px;
+  }
+  .x-desk-table-card .x-tr.x-th { font-size: 0.52rem; }
+
+  /* ============ Calculation cards ============ */
+  .x-calc-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 960px;
+  }
+  @media (max-width: 720px) {
+    .x-calc-grid { grid-template-columns: 1fr; }
+  }
+  .x-calc {
+    padding: 12px 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 0.68rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+  .x-calc h4 {
+    margin: 0 0 4px; font-size: 0.74rem; color: var(--text);
+  }
+  .x-calc b { color: var(--text); }
+  .x-calc.is-pick {
+    border-color: var(--red-border);
+    background: var(--red-soft);
+  }
+  .x-calc.is-pick h4 { color: var(--red); }
+  .x-calc-table {
+    margin-top: 14px;
+    max-width: 700px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .x-calc-tr {
+    display: grid;
+    grid-template-columns: 1.1fr 0.6fr 0.6fr 0.6fr;
+    gap: 8px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.66rem;
+    color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .x-calc-tr:last-child { border-bottom: 0; }
+  .x-calc-tr.x-th {
+    background: var(--surface-subtle);
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-muted);
+  }
+  .x-calc-tr.x-total { font-weight: 800; color: var(--text); background: var(--surface-subtle); }
+</style>
+</head>
+<body class="pv-body">
+
+<header class="pv-header">
+  <div class="pv-header-inner">
+    <div>
+      <div class="pv-eyebrow">Bocetos · Expediente</div>
+      <h1>Expediente académico</h1>
+      <p>Tres formas de reunir todos los semestres y el promedio general de la carrera. La idea es que se sienta como un expediente, no como otra pantalla de notas.</p>
+    </div>
+    <button class="pv-theme" id="pv-theme" type="button">Tema claro</button>
+  </div>
+</header>
+
+<main class="pv-main">
+
+  <!-- ================= 01 ENTRY ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">01</span><h2>Dónde vive el expediente</h2></div>
+    <p class="pv-section-sub">El expediente se consulta de vez en cuando. Por eso no necesita competir con las acciones diarias: puede entrar desde Mi Cuenta y abrir una página propia.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">A</span> Entrada desde Mi Cuenta <span class="x-badge x-badge--red">Recomendada</span></div>
+        <div class="pv-phone">
+          <div class="pv-screen">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Mi Cuenta</div>
+                <div class="x-appbar-sub">Sesión, respaldo y expediente</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              </div>
+            </div>
+
+            <div class="x-account">
+              <div class="x-avatar">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              </div>
+              <div class="x-account-main">
+                <div class="x-account-name">Cuenta Utalca</div>
+                <div class="x-account-sub">21.***.***-* · Sesión activa</div>
+              </div>
+              <span class="x-badge x-badge--ok">Sincronizado</span>
+            </div>
+
+            <div class="x-expediente-card">
+              <div class="x-exp-top">
+                <div>
+                  <div class="x-eyebrow">Expediente académico</div>
+                  <div class="x-exp-value x-num">5.2<small>promedio general</small></div>
+                  <div class="x-exp-copy">Psicología · 3 semestres cerrados</div>
+                </div>
+                <span class="x-badge x-badge--red">Nuevo</span>
+              </div>
+              <div class="x-exp-stats">
+                <span><b>21</b> aprobados</span>
+                <span><b>30</b> ramos</span>
+                <span><b>72</b> créditos</span>
+              </div>
+              <div class="x-exp-actions">
+                <div class="x-btn x-btn--primary x-btn--full">Ver expediente <span aria-hidden="true">›</span></div>
+              </div>
+            </div>
+
+            <div class="x-card" style="padding:0; overflow:hidden;">
+              <div class="x-muted-row">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                <span>Semestres anteriores</span><span class="x-chevron">›</span>
+              </div>
+              <div class="x-muted-row">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Respaldo y exportación</span><span class="x-chevron">›</span>
+              </div>
+              <div class="x-muted-row">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a15 15 0 0 1 0 18M3 12h18"></path></svg>
+                <span>Apariencia</span><span class="x-chevron">›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Por qué la recomiendo.</strong> Mi Cuenta ya es el lugar de “lo mío”: respaldo, sesión y ahora el historial completo. No agrega una pestaña más a la navegación diaria y deja claro que el expediente es una consulta ocasional, no una acción que se hace todos los días.
+        <ul>
+          <li>La tarjeta muestra el promedio general desde Mi Cuenta, sin entrar.</li>
+          <li>El botón abre una página propia con todos los semestres.</li>
+          <li>En escritorio puede vivir como enlace del sidebar.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 ENTRY B ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">02</span><h2>Alternativa: Expediente como pestaña</h2></div>
+    <p class="pv-section-sub">Si quieres acceso directo, puede ser una quinta pestaña. Es más rápido, pero la barra inferior queda más apretada y compite con Promedios, Asistencias y Agregar.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">B</span> Quinta pestaña en la barra</div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:0;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Expediente</div>
+                <div class="x-appbar-sub">Psicología · Universidad de Talca</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 21h14"></path></svg>
+              </div>
+            </div>
+
+            <div class="x-hero">
+              <div class="x-hero-copy">
+                <div class="x-hero-label">Promedio general</div>
+                <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                <div class="x-hero-sub">Ponderado por créditos · 3 semestres cerrados</div>
+              </div>
+              <div class="x-ring">
+                <div class="x-ring-copy"><strong>21/30</strong><span>aprobados</span></div>
+              </div>
+            </div>
+
+            <div class="x-kpis">
+              <div><span>Ramos</span><strong>30</strong><small>en total</small></div>
+              <div><span>Aprobados</span><strong>21</strong><small>70%</small></div>
+              <div><span>Créditos</span><strong>72</strong><small>cerrados</small></div>
+            </div>
+
+            <div class="x-card">
+              <div class="x-card-head"><span class="x-title">Promedio por semestre</span><span>sin 2026/2</span></div>
+              <div class="x-bars">
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">4.9</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 70%;"></div></div>
+                  <span class="x-bar-label">2024/2</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">5.3</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 76%;"></div></div>
+                  <span class="x-bar-label">2025/1</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">5.4</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 77%;"></div></div>
+                  <span class="x-bar-label">2026/1</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">—</span>
+                  <div class="x-bar-track"><div class="x-bar x-bar--current"></div></div>
+                  <span class="x-bar-label">2026/2</span>
+                </div>
+              </div>
+              <p class="x-chart-note">El semestre en curso se muestra aparte y no entra al promedio general hasta tener notas finales.</p>
+            </div>
+
+            <div class="x-timeline">
+              <div class="x-tl-item is-current">
+                <span class="x-tl-dot"></span>
+                <div class="x-semester is-current">
+                  <div class="x-semester-main">
+                    <div class="x-semester-name">2026/2 <span class="x-badge x-badge--ok">En curso</span></div>
+                    <div class="x-semester-meta">9 ramos · 0 notas finales</div>
+                  </div>
+                  <div class="x-semester-avg"><strong class="is-muted">—</strong><span>promedio</span></div>
+                  <span class="x-chevron">›</span>
+                </div>
+              </div>
+              <div class="x-tl-item">
+                <span class="x-tl-dot"></span>
+                <div class="x-semester">
+                  <div class="x-semester-main">
+                    <div class="x-semester-name">2026/1 <span class="x-badge">Cerrado</span></div>
+                    <div class="x-semester-meta">10 ramos · 30 créditos · 10 aprobados</div>
+                  </div>
+                  <div class="x-semester-avg"><strong class="x-num">5.4</strong><span>promedio</span></div>
+                  <span class="x-chevron">›</span>
+                </div>
+              </div>
+              <div class="x-tl-item">
+                <span class="x-tl-dot"></span>
+                <div class="x-semester">
+                  <div class="x-semester-main">
+                    <div class="x-semester-name">2025/1 <span class="x-badge">Cerrado</span></div>
+                    <div class="x-semester-meta">7 ramos · 27 créditos · 7 aprobados</div>
+                  </div>
+                  <div class="x-semester-avg"><strong class="x-num">5.3</strong><span>promedio</span></div>
+                  <span class="x-chevron">›</span>
+                </div>
+              </div>
+              <div class="x-tl-item">
+                <span class="x-tl-dot"></span>
+                <div class="x-semester">
+                  <div class="x-semester-main">
+                    <div class="x-semester-name">2024/2 <span class="x-badge">Cerrado</span></div>
+                    <div class="x-semester-meta">4 ramos · 15 créditos · 4 aprobados</div>
+                  </div>
+                  <div class="x-semester-avg"><strong class="x-num">4.9</strong><span>promedio</span></div>
+                  <span class="x-chevron">›</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="x-bottomnav">
+              <div class="x-nav-item">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg>
+                Inicio
+              </div>
+              <div class="x-nav-item">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"></path><path d="M4 19h16"></path><path d="M8 15l3-4 3 2 4-6"></path></svg>
+                Notas
+              </div>
+              <div class="x-nav-item">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Asist.
+              </div>
+              <div class="x-nav-item active">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                Expediente
+              </div>
+              <div class="x-nav-item">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+                Agregar
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Cuándo conviene.</strong> Si revisas el expediente seguido o quieres que sea parte del recorrido principal, la pestaña funciona. El costo es que la barra inferior pasa de 4 a 5 ítems y “Agregar” queda más lejos del pulgar.
+        <ul>
+          <li>La pestaña activa se marca en rojo.</li>
+          <li>El resto de la página es el mismo expediente.</li>
+          <li>En escritorio se puede sumar al sidebar sin problema.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 LAYOUT A ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">03</span><h2>Contenido A · Timeline del expediente</h2></div>
+    <p class="pv-section-sub">La versión más “expediente”: promedio general arriba, tendencia por semestre y una línea de tiempo con todos los períodos. Toca un semestre para abrir sus ramos.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">A</span> Timeline + tendencia <span class="x-badge x-badge--red">Recomendada</span></div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Expediente</div>
+                <div class="x-appbar-sub">Psicología · Universidad de Talca</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 21h14"></path></svg>
+              </div>
+            </div>
+
+            <div class="x-hero">
+              <div class="x-hero-copy">
+                <div class="x-hero-label">Promedio general de la carrera</div>
+                <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                <div class="x-hero-sub">Ponderado por créditos · 21 ramos cerrados</div>
+              </div>
+              <div class="x-ring">
+                <div class="x-ring-copy"><strong>21/30</strong><span>aprobados</span></div>
+              </div>
+            </div>
+
+            <div class="x-kpis">
+              <div><span>Semestres</span><strong>4</strong><small>3 cerrados</small></div>
+              <div><span>Aprobados</span><strong>21</strong><small>de 30</small></div>
+              <div><span>Créditos</span><strong>72</strong><small>cerrados</small></div>
+            </div>
+
+            <div class="x-card">
+              <div class="x-card-head"><span class="x-title">Tendencia por semestre</span><span>2024/2 → 2026/1</span></div>
+              <div class="x-bars">
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">4.9</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 70%;"></div></div>
+                  <span class="x-bar-label">2024/2</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">5.3</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 76%;"></div></div>
+                  <span class="x-bar-label">2025/1</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">5.4</span>
+                  <div class="x-bar-track"><div class="x-bar" style="--h: 77%;"></div></div>
+                  <span class="x-bar-label">2026/1</span>
+                </div>
+                <div class="x-bar-col">
+                  <span class="x-bar-value x-num">—</span>
+                  <div class="x-bar-track"><div class="x-bar x-bar--current"></div></div>
+                  <span class="x-bar-label">2026/2</span>
+                </div>
+              </div>
+              <p class="x-chart-note">Mejor semestre: 2026/1 · 5.4. El 2026/2 está en curso y no se incluye todavía.</p>
+            </div>
+
+            <div class="x-card" style="padding-bottom:8px;">
+              <div class="x-card-head"><span class="x-title">Semestres</span><span>4 en total</span></div>
+              <div class="x-timeline">
+                <div class="x-tl-item is-current">
+                  <span class="x-tl-dot"></span>
+                  <div class="x-semester is-current">
+                    <div class="x-semester-main">
+                      <div class="x-semester-name">2026/2 <span class="x-badge x-badge--ok">En curso</span></div>
+                      <div class="x-semester-meta">9 ramos · 0 notas finales</div>
+                    </div>
+                    <div class="x-semester-avg"><strong class="is-muted">—</strong><span>promedio</span></div>
+                    <span class="x-chevron">›</span>
+                  </div>
+                </div>
+                <div class="x-tl-item">
+                  <span class="x-tl-dot"></span>
+                  <div class="x-semester">
+                    <div class="x-semester-main">
+                      <div class="x-semester-name">2026/1 <span class="x-badge">Cerrado</span></div>
+                      <div class="x-semester-meta">10 ramos · 30 créditos</div>
+                    </div>
+                    <div class="x-semester-avg"><strong class="x-num">5.4</strong><span>promedio</span></div>
+                    <span class="x-chevron">›</span>
+                  </div>
+                </div>
+                <div class="x-tl-item">
+                  <span class="x-tl-dot"></span>
+                  <div class="x-semester">
+                    <div class="x-semester-main">
+                      <div class="x-semester-name">2025/1 <span class="x-badge">Cerrado</span></div>
+                      <div class="x-semester-meta">7 ramos · 27 créditos</div>
+                    </div>
+                    <div class="x-semester-avg"><strong class="x-num">5.3</strong><span>promedio</span></div>
+                    <span class="x-chevron">›</span>
+                  </div>
+                </div>
+                <div class="x-tl-item">
+                  <span class="x-tl-dot"></span>
+                  <div class="x-semester">
+                    <div class="x-semester-main">
+                      <div class="x-semester-name">2024/2 <span class="x-badge">Cerrado</span></div>
+                      <div class="x-semester-meta">4 ramos · 15 créditos</div>
+                    </div>
+                    <div class="x-semester-avg"><strong class="x-num">4.9</strong><span>promedio</span></div>
+                    <span class="x-chevron">›</span>
+                  </div>
+                </div>
+              </div>
+              <p class="x-tl-note">Toca un semestre para ver sus ramos, notas y asistencia.</p>
+            </div>
+
+            <div class="x-status" style="padding-bottom:0; opacity:0.7;">
+              <span style="font-size:0.54rem;">El promedio general no incluye semestres en curso.</span>
+              <span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Qué muestra.</strong> Un solo vistazo al promedio de la carrera, el avance y la evolución. La línea de tiempo da contexto: no es una tabla fría, se entiende de dónde viene el promedio y qué semestre está abierto.
+        <ul>
+          <li>El promedio general es el número protagonista.</li>
+          <li>La tendencia responde “¿estoy mejorando?”.</li>
+          <li>El timeline lleva a cada semestre sin esconder el resto.</li>
+          <li>El anillo de aprobados es opcional; se puede cambiar por créditos.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 04 LAYOUT B ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">04</span><h2>Contenido B · Tabla compacta</h2></div>
+    <p class="pv-section-sub">La versión más de “expediente físico”: promedio general, resumen de la carrera y una tabla de semestres con promedio, ramos y estado. Más densa, más rápida de escanear.</p>
+
+    <div class="pv-stage">
+      <div class="pv-phone-wrap">
+        <div class="pv-phone-label"><span class="pv-letter">B</span> Resumen + tabla</div>
+        <div class="pv-phone">
+          <div class="pv-screen" style="padding-bottom:14px;">
+            <div class="x-status">
+              <span>9:41</span>
+              <span class="x-status-right"><span class="x-dot"></span><span class="x-dot"></span><span class="x-bat"></span></span>
+            </div>
+            <div class="x-appbar">
+              <div class="x-back">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </div>
+              <div class="x-appbar-main">
+                <div class="x-appbar-title">Expediente</div>
+                <div class="x-appbar-sub">Psicología · Universidad de Talca</div>
+              </div>
+              <div class="x-appbar-action">
+                <svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+              </div>
+            </div>
+
+            <div class="x-hero">
+              <div class="x-hero-copy">
+                <div class="x-hero-label">Promedio general</div>
+                <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                <div class="x-hero-sub">Ponderado por créditos · 3 semestres cerrados</div>
+              </div>
+              <div class="x-ring">
+                <div class="x-ring-copy"><strong>72</strong><span>créditos</span></div>
+              </div>
+            </div>
+
+            <div class="x-card x-summary-card">
+              <div class="x-card-head" style="margin-bottom:2px;"><span class="x-title">Resumen de la carrera</span><span>30 ramos</span></div>
+              <div class="x-summary-row"><span>Ramos aprobados</span><strong>21 / 30</strong></div>
+              <div class="x-progress x-progress--ok"><span style="width:70%;"></span></div>
+              <div class="x-summary-row"><span>Mejor semestre</span><strong>2026/1 · 5.4</strong></div>
+              <div class="x-summary-row"><span>Tendencia</span><strong>+0.5 desde 2024/2</strong></div>
+              <div class="x-summary-row"><span>En curso</span><strong>2026/2 · 9 ramos</strong></div>
+            </div>
+
+            <div class="x-card">
+              <div class="x-card-head"><span class="x-title">Semestres</span><span>4</span></div>
+              <div class="x-table">
+                <div class="x-tr x-th"><span>Semestre</span><span>Prom.</span><span>Ramos</span><span>Estado</span></div>
+                <div class="x-tr x-current"><span class="x-sem-name">2026/2</span><span class="x-avg">—</span><span>9</span><span class="x-state"><span class="x-badge x-badge--ok">En curso</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2026/1</span><span class="x-avg">5.4</span><span>10</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2025/1</span><span class="x-avg">5.3</span><span>7</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2024/2</span><span class="x-avg">4.9</span><span>4</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+              </div>
+              <p class="x-chart-note" style="margin-top:9px;">Cada fila abre el semestre. El promedio general se calcula aparte, con los ramos cerrados.</p>
+            </div>
+
+            <div class="x-card">
+              <div class="x-card-head"><span class="x-title">Cómo se calcula</span><span>5.2</span></div>
+              <p class="x-chart-note" style="margin:0;">Cada nota final pesa según los créditos del ramo. Si un ramo no tiene créditos, se usa el promedio simple como respaldo. Los semestres en curso quedan fuera.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-note">
+        <strong>Cuándo conviene.</strong> Si lo importante es comparar semestres y ver el avance de un vistazo, la tabla es más eficiente. Pierde un poco la narrativa del timeline, pero gana densidad y es muy cómoda en escritorio.
+        <ul>
+          <li>El resumen responde rápido: aprobados, mejor semestre, tendencia.</li>
+          <li>La tabla se escanea mejor que las tarjetas.</li>
+          <li>En móvil puede convivir con una versión resumida.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 DESKTOP ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">05</span><h2>En escritorio · dos columnas</h2></div>
+    <p class="pv-section-sub">El expediente gana mucho en pantalla grande: sidebar, promedio general, resumen y tabla de semestres en una sola vista. En móvil se apila sin perder la jerarquía.</p>
+
+    <div class="pv-desktop-wrap">
+      <div class="pv-desktop">
+        <div class="pv-windowbar"><span></span><span></span><span></span><em>notas-utalca · expediente</em></div>
+        <div class="x-desktop">
+          <aside class="x-desk-side">
+            <div class="x-desk-brand"><span class="x-desk-logo">UT</span> Notas Utalca</div>
+            <nav>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg> Inicio</div>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"></path><path d="M4 19h16"></path><path d="M8 15l3-4 3 2 4-6"></path></svg> Promedios</div>
+              <div class="x-desk-nav"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> Asistencias</div>
+              <div class="x-desk-nav is-active"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg> Expediente</div>
+            </nav>
+            <div class="x-desk-side-foot">Mi Cuenta y respaldo</div>
+          </aside>
+
+          <div class="x-desk-main">
+            <div class="x-desk-head">
+              <div>
+                <div class="x-eyebrow">Carrera</div>
+                <h3>Expediente académico</h3>
+                <p>Psicología · Universidad de Talca</p>
+              </div>
+              <div class="x-btn">Exportar expediente</div>
+            </div>
+
+            <div class="x-desk-grid">
+              <div class="x-hero">
+                <div class="x-hero-copy">
+                  <div class="x-hero-label">Promedio general de la carrera</div>
+                  <div class="x-hero-value x-num">5.2 <small>/ 7.0</small></div>
+                  <div class="x-hero-sub">Ponderado por créditos · 21 ramos cerrados · 3 semestres</div>
+                </div>
+                <div class="x-ring">
+                  <div class="x-ring-copy"><strong>21/30</strong><span>aprobados</span></div>
+                </div>
+              </div>
+
+              <div class="x-card x-summary-card">
+                <div class="x-card-head" style="margin-bottom:2px;"><span class="x-title">Resumen</span><span>30 ramos</span></div>
+                <div class="x-summary-row"><span>Ramos aprobados</span><strong>21 / 30</strong></div>
+                <div class="x-progress x-progress--ok"><span style="width:70%;"></span></div>
+                <div class="x-summary-row"><span>Mejor semestre</span><strong>2026/1 · 5.4</strong></div>
+                <div class="x-summary-row"><span>Tendencia</span><strong>+0.5 desde 2024/2</strong></div>
+                <div class="x-summary-row"><span>En curso</span><strong>2026/2 · 9 ramos</strong></div>
+              </div>
+            </div>
+
+            <div class="x-card x-desk-table-card">
+              <div class="x-card-head"><span class="x-title">Semestres</span><span>4 en total</span></div>
+              <div class="x-table">
+                <div class="x-tr x-th"><span>Semestre</span><span>Promedio</span><span>Ramos</span><span>Créditos</span><span>Estado</span></div>
+                <div class="x-tr x-current"><span class="x-sem-name">2026/2</span><span class="x-avg">—</span><span>9</span><span>—</span><span class="x-state"><span class="x-badge x-badge--ok">En curso</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2026/1</span><span class="x-avg">5.4</span><span>10</span><span>30</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2025/1</span><span class="x-avg">5.3</span><span>7</span><span>27</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+                <div class="x-tr"><span class="x-sem-name">2024/2</span><span class="x-avg">4.9</span><span>4</span><span>15</span><span class="x-state"><span class="x-badge">Cerrado</span></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 CALC ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">06</span><h2>Cómo se calcula el promedio general</h2></div>
+    <p class="pv-section-sub">Es la decisión más importante del expediente. Mi recomendación es ponderar por créditos y dejar fuera los semestres en curso hasta que tengan notas finales.</p>
+
+    <div class="x-calc-grid">
+      <div class="x-calc">
+        <h4>Promedio simple</h4>
+        Cada ramo pesa lo mismo. Es fácil de explicar, pero castiga igual un ramo de 2 créditos que uno de 6.
+        <br /><br /><b>Ejemplo: 5.11</b>
+      </div>
+      <div class="x-calc is-pick">
+        <h4>Ponderado por créditos · recomendado</h4>
+        Cada nota final pesa según los créditos del ramo. Es lo que suele usar la universidad y refleja mejor el avance real.
+        <br /><br /><b>Ejemplo: 5.2</b>
+      </div>
+      <div class="x-calc">
+        <h4>Semestre en curso</h4>
+        Se muestra aparte y no entra al promedio general hasta tener notas finales. Si se incluye provisionalmente, el número se mueve y deja de ser comparable.
+        <br /><br /><b>2026/2: fuera</b>
+      </div>
+    </div>
+
+    <div class="x-calc-table">
+      <div class="x-calc-tr x-th"><span>Semestre</span><span>Promedio</span><span>Créditos</span><span>Aporte</span></div>
+      <div class="x-calc-tr"><span>2026/1</span><span>5.4</span><span>30</span><span>162.0</span></div>
+      <div class="x-calc-tr"><span>2025/1</span><span>5.25</span><span>27</span><span>141.75</span></div>
+      <div class="x-calc-tr"><span>2024/2</span><span>4.93</span><span>15</span><span>73.95</span></div>
+      <div class="x-calc-tr x-total"><span>Total</span><span>5.2</span><span>72</span><span>377.7</span></div>
+    </div>
+    <p class="pv-footer-note">Si un ramo no tiene créditos cargados, se usa el promedio simple como respaldo. Los créditos se pueden tomar del mismo historial que ya importa la app.</p>
+  </section>
+
+  <!-- ================= 07 RECOMMENDATION ================= -->
+  <section class="pv-section">
+    <div class="pv-section-head"><span class="pv-num">07</span><h2>Recomendación</h2></div>
+    <div class="pv-recommend">
+      <strong>Mi recomendación: A + entrada desde Mi Cuenta.</strong> El expediente se consulta de vez en cuando, así que no lo pondría como quinta pestaña. Una tarjeta en Mi Cuenta con el promedio general y un botón “Ver expediente” deja el acceso a un toque y mantiene limpia la navegación diaria. Dentro, el timeline con la tendencia y los semestres es más claro que una tabla; la tabla de B puede ser la vista de escritorio o un segundo nivel. El promedio general debe ser <strong>ponderado por créditos</strong>, mostrando los semestres en curso aparte.
+    </div>
+    <div class="pv-footer-note">Bocetos visuales · no aplicados a la app todavía. Elige A, B, una mezcla, o dime si el expediente debe incluir otra cosa (certificado, créditos aprobados, ramos pendientes, exportar PDF).</div>
+  </section>
+
+</main>
+
+<script>
+  const themeBtn = document.getElementById('pv-theme');
+  const root = document.documentElement;
+  function syncThemeLabel() {
+    if (!themeBtn) return;
+    themeBtn.textContent = root.dataset.theme === 'dark' ? 'Tema claro' : 'Tema oscuro';
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      syncThemeLabel();
+    });
+    syncThemeLabel();
+  }
+</script>
+</body>
+</html>
