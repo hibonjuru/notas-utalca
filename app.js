@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '53';
+const APP_VERSION = '54';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -6146,7 +6146,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             <br />
             <span style="font-size:0.72rem; color:var(--text-muted);">
               ${course.units.length} unidad${course.units.length === 1 ? '' : 'es'} ·
-              ${evalCount} evaluación${evalCount === 1 ? '' : 'es'} ·
+              ${evalCount} ${evalCount === 1 ? 'evaluación' : 'evaluaciones'} ·
               ${gradeCount} nota${gradeCount === 1 ? '' : 's'}
               ${course.attendance.enabled ? ` · asistencia ${course.attendance.minPct}% mín` : ''}
             </span>
