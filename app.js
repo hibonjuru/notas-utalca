@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'utalca_organizador_v4';
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -481,6 +481,50 @@ function removeAttendanceRecord(att, recordId) {
   att.records = filtered;
   syncAttendanceCounters(att);
   return true;
+}
+
+function latestScheduledClassDate(att, today = todayIso()) {
+  const schedule = normalizeSchedule(att && att.schedule);
+  const scheduledDows = new Set();
+  SCHEDULE_DAYS.forEach((day) => {
+    if ((schedule[day.key] || []).length > 0) scheduledDows.add(day.dow);
+  });
+  if (scheduledDows.size === 0) return null;
+  const start = parseIsoDate(att && att.startDate);
+  const todayDate = parseIsoDate(today);
+  const end = parseIsoDate(att && att.endDate) || todayDate;
+  if (!start || !todayDate || !end) return null;
+  const startD = new Date(start.y, start.mo - 1, start.d);
+  const endD = new Date(end.y, end.mo - 1, end.d);
+  const todayD = new Date(todayDate.y, todayDate.mo - 1, todayDate.d);
+  const limit = endD < todayD ? endD : todayD;
+  if (limit < startD) return null;
+  const cursor = new Date(limit);
+  let guard = 0;
+  while (cursor >= startD && guard < 800) {
+    if (scheduledDows.has(cursor.getDay())) {
+      return `${cursor.getFullYear()}-${pad2(cursor.getMonth() + 1)}-${pad2(cursor.getDate())}`;
+    }
+    cursor.setDate(cursor.getDate() - 1);
+    guard += 1;
+  }
+  return null;
+}
+
+/**
+ * Devuelve la fecha de la última clase programada si no hay ningún registro
+ * (asistencia o falta) para ese día. Null si está al día o no hay clases aún.
+ */
+function attendancePendingRecord(att, today = todayIso()) {
+  if (!att || !att.enabled) return null;
+  const last = latestScheduledClassDate(att, today);
+  if (!last) return null;
+  const records = normalizeAttendanceRecords(att);
+  if (records.length === 0) return { date: last, reason: 'empty' };
+  if (!records.some((record) => record.date === last)) {
+    return { date: last, reason: 'latest' };
+  }
+  return null;
 }
 
 function computeAttendanceStats(att) {
@@ -2578,7 +2622,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         : null;
 
     let riskCount = 0;
-    allStats.forEach((s) => {
+    state.courses.forEach((course, index) => {
+      const s = allStats[index];
+      const pendingRecord = attendancePendingRecord(course.attendance);
       const needRisk = s.effectiveNeeded !== null && s.effectiveNeeded > 5.5;
       const attRisk = s.attendanceStats.enabled && s.attendanceStats.isAtRisk;
       const failedCourse =
@@ -2586,7 +2632,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         s.effectiveFinalGrade !== null &&
         s.effectiveFinalGrade < s.passMark &&
         !s.acumPending;
-      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount++;
+      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse || pendingRecord) {
+        riskCount += 1;
+      }
     });
 
     const elAvg = document.getElementById('summary-avg');
@@ -2729,7 +2777,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         : null;
 
     let riskCount = 0;
-    allStats.forEach((s) => {
+    let pendingAttCount = 0;
+    state.courses.forEach((course, index) => {
+      const s = allStats[index];
+      const pendingRecord = attendancePendingRecord(course.attendance);
+      if (pendingRecord) pendingAttCount += 1;
       const needRisk = s.effectiveNeeded !== null && s.effectiveNeeded > 5.5;
       const attRisk = s.attendanceStats.enabled && s.attendanceStats.isAtRisk;
       const failedCourse =
@@ -2737,7 +2789,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         s.effectiveFinalGrade !== null &&
         s.effectiveFinalGrade < s.passMark &&
         !s.acumPending;
-      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse) riskCount++;
+      if (needRisk || attRisk || s.hasFailedExigibleUnit || failedCourse || pendingRecord) {
+        riskCount += 1;
+      }
     });
 
     return `
@@ -2777,9 +2831,30 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         <div class="home-summary-card ${riskCount > 0 ? 'is-danger' : ''}">
           <span class="kpi-label">Alertas</span>
           <span class="kpi-val">${riskCount}</span>
-          <span class="kpi-note">${riskCount === 0 ? 'al día' : 'requiere atención'}</span>
+          <span class="kpi-note">${
+            riskCount === 0
+              ? 'al día'
+              : pendingAttCount > 0
+                ? `${pendingAttCount} por registrar`
+                : 'requiere atención'
+          }</span>
         </div>
       </div>
+
+      ${
+        pendingAttCount > 0
+          ? `<button type="button" class="home-alert-strip" data-nav="asistencias">
+              <span class="home-alert-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+              </span>
+              <span class="home-alert-copy">
+                <span class="home-alert-title">${pendingAttCount} ramo${pendingAttCount === 1 ? '' : 's'} sin registrar la última clase</span>
+                <span class="home-alert-sub">Marca asistencia o falta para mantener el cálculo al día.</span>
+              </span>
+              <span class="home-alert-arrow" aria-hidden="true">›</span>
+            </button>`
+          : ''
+      }
 
       <div class="home-section-head">
         <h3 class="home-section-title">Accesos rápidos</h3>
@@ -3859,6 +3934,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const itemsHtml = attendanceCourses
       .map((course) => {
         const attSt = computeAttendanceStats(course.attendance);
+        const pendingRecord = attendancePendingRecord(course.attendance);
         const hasData = attSt.held > 0;
         const pctDisplay = hasData ? `${attSt.currentPct}%` : '—';
         const gradeClass = !hasData
@@ -3902,6 +3978,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
                 <span class="ramo-progress is-att ${attSt.isAtRisk ? 'is-fail' : ''}" style="--pct:${barPct}%"><span></span></span>
                 <span class="ramo-tile-badges">
                   ${statusBadge}
+                  ${pendingRecord && hasData ? '<span class="badge badge-warn">Falta registrar</span>' : ''}
                   ${roomBadge}
                 </span>
               </span>
@@ -4637,6 +4714,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
 
     const maxClasses = attSt.totalEstimated || 0;
+    const pendingRecord = attendancePendingRecord(course.attendance);
     const sortedRecords = [...(attSt.records || [])].sort(
       (a, b) =>
         String(b.date || '').localeCompare(String(a.date || '')) ||
@@ -4737,6 +4815,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         </label>
       </div>
       <p class="att-controls-hint">Elige la fecha y toca una tarjeta para sumar la sesión. Puedes corregir o borrar registros abajo.</p>
+
+      ${
+        pendingRecord
+          ? `<p class="att-pending-note">Falta registrar la clase del ${escapeHtml(fmtShortDate(pendingRecord.date))}. Marca Asistí o Falté.</p>`
+          : ''
+      }
 
       <div class="att-advice ${attSt.isAtRisk ? 'is-risk' : ''}">
         ${adviceHtml}
@@ -7034,6 +7118,8 @@ if (typeof module !== 'undefined' && module.exports) {
     syncAttendanceCounters,
     addAttendanceRecord,
     removeAttendanceRecord,
+    latestScheduledClassDate,
+    attendancePendingRecord,
     todayIso,
     dmyToIso,
     displayCurrentGrade,
